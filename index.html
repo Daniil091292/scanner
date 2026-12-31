@@ -12,8 +12,14 @@
           --btnfg: var(--tg-theme-button-text-color, #fff); --card: var(--tg-theme-secondary-bg-color, #f2f3f5); }
   * { box-sizing: border-box; }
   body { margin: 0; font: 15px/1.35 -apple-system, system-ui, sans-serif; background: var(--bg); color: var(--fg); }
-  #cam { width: 100%; background: #000; min-height: 220px; }
-  #cam video { width: 100% !important; object-fit: cover; }
+  #cam { position: relative; width: 100%; background: #000; height: 46vh; overflow: hidden; }
+  #cam video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  #aim { position: absolute; left: 2.5%; right: 2.5%; border: 2px solid #3ddc84; border-radius: 8px;
+         box-shadow: 0 0 0 2000px rgba(0,0,0,.35); pointer-events: none; }
+  #aim::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: rgba(255,60,60,.8); }
+  #tools { position: absolute; right: 8px; bottom: 8px; display: flex; gap: 6px; }
+  #tools button { border: 0; border-radius: 16px; padding: 6px 11px; background: rgba(0,0,0,.55); color: #fff; font-size: 14px; }
+  #tools button.on { background: #3ddc84; color: #000; }
   .bar { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; }
   .cnt { font-weight: 600; font-size: 17px; }
   .hint { color: var(--hint); font-size: 13px; padding: 0 14px 8px; }
@@ -30,11 +36,11 @@
 </style>
 </head>
 <body>
-<div id="cam"></div>
+<div id="cam"><video id="video" playsinline muted autoplay></video><div id="aim"></div><div id="tools"></div></div>
 <div id="err"></div>
 <div class="bar"><span class="cnt" id="cnt">Кодов: 0</span><span class="hint" id="mode">наведите на штрихкод</span></div>
 <div id="last">Наведите полоску прицела на штрихкод <b>IMEI/MEID</b> (это IMEI1), коробки по очереди. Писк = прочитан.</div>
-<div class="hint">IMEI2 закройте пальцем. PS5 — штрихкод серийного номера. Серийник iPhone, EID и UPC сканер сам пропускает.</div>
+<div class="hint">IMEI2 закройте пальцем. PS5 — нижний штрихкод (серийный номер S01-…): поднесите ближе, чтобы он занял всю ширину рамки, держите ровно 1–2 сек; если есть — нажмите «2×». Серийник iPhone, EID, UPC и артикул P-… сканер сам пропускает.</div>
 <ul id="list"></ul>
 <button id="send">✅ Готово — отправить боту</button>
 <div id="flash"></div>
@@ -148,20 +154,94 @@ document.getElementById("send").onclick = async () => {
   alert("Открыто не из Telegram — коды:\n" + codes.map(x => x.code).join("\n"));
 };
 
-const formats = [Html5QrcodeSupportedFormats.CODE_128, Html5QrcodeSupportedFormats.CODE_39,
-                 Html5QrcodeSupportedFormats.CODE_93, Html5QrcodeSupportedFormats.DATA_MATRIX,
-                 Html5QrcodeSupportedFormats.QR_CODE];
-const scanner = new Html5Qrcode("cam", {formatsToSupport: formats, verbose: false,
-                                        experimentalFeatures: {useBarCodeDetectorIfSupported: true}});
-scanner.start({facingMode: "environment"},
-              {fps: 12, qrbox: (w, h) => ({width: Math.floor(w * 0.92), height: Math.max(60, Math.floor(Math.min(h, w) * 0.2))}),
-               videoConstraints: {facingMode: "environment", width: {ideal: 1920}, height: {ideal: 1080},
-                                  advanced: [{focusMode: "continuous"}]}},
-              onCode, () => {})
-  .catch(e => {
-    const el = document.getElementById("err"); el.style.display = "block";
-    el.textContent = "Камера не включилась: " + e + ". Разрешите Telegram доступ к камере (Настройки телефона → Telegram → Камера) и откройте сканер снова.";
-  });
+// ── Камера и распознавание ─────────────────────────────────────────────────────────────────────────
+// Основной движок — ZXing-C++ (wasm): читает плотные штрихкоды (серийник PS5 ~20 знаков) намного лучше.
+// Кадр берём в высоком разрешении и распознаём только полосу под рамкой. Не загрузился — запасной html5-qrcode.
+const video = document.getElementById("video"), aim = document.getElementById("aim"), tools = document.getElementById("tools");
+const AIM_H = 0.30;                       // высота рамки — доля высоты кадра
+let track = null, reader = null, busy = false;
+
+function camError(e) {
+  const el = document.getElementById("err"); el.style.display = "block";
+  el.textContent = "Камера не включилась: " + e + ". Разрешите Telegram доступ к камере (Настройки телефона → Telegram → Камера) и откройте сканер снова.";
+}
+
+function placeAim() {                     // рамка на экране = та же полоса, что распознаём (с учётом object-fit: cover)
+  const vw = video.videoWidth, vh = video.videoHeight, ew = video.clientWidth, eh = video.clientHeight;
+  if (!vw || !vh) return;
+  const sc = Math.max(ew / vw, eh / vh), h = vh * AIM_H * sc;
+  aim.style.top = ((eh - h) / 2) + "px"; aim.style.height = h + "px";
+}
+
+function addTools() {
+  let caps = {};
+  try { caps = track.getCapabilities ? track.getCapabilities() : {}; } catch (e) {}
+  if (caps.zoom && caps.zoom.max >= 1.5) {
+    const zs = [1, 2, 3].filter(z => z <= caps.zoom.max);
+    const bs = zs.map(z => {
+      const b = document.createElement("button"); b.textContent = z + "×"; if (z === 1) b.className = "on";
+      b.onclick = async () => {
+        try { await track.applyConstraints({advanced: [{zoom: Math.max(caps.zoom.min || 1, z)}]}); } catch (e) {}
+        bs.forEach(x => x.className = ""); b.className = "on";
+      };
+      tools.appendChild(b); return b;
+    });
+  }
+  if (caps.torch) {
+    const b = document.createElement("button"); b.textContent = "🔦"; let on = false;
+    b.onclick = async () => { on = !on; try { await track.applyConstraints({advanced: [{torch: on}]}); } catch (e) {} b.className = on ? "on" : ""; };
+    tools.appendChild(b);
+  }
+}
+
+const canvas = document.createElement("canvas"), c2 = canvas.getContext("2d", {willReadFrequently: true});
+async function tick() {
+  if (!busy && video.readyState >= 2 && reader) {
+    busy = true;
+    try {
+      const vw = video.videoWidth, vh = video.videoHeight;
+      const w = Math.round(vw * 0.95), h = Math.round(vh * AIM_H), x = Math.round((vw - w) / 2), y = Math.round((vh - h) / 2);
+      canvas.width = w; canvas.height = h;
+      c2.drawImage(video, x, y, w, h, 0, 0, w, h);
+      const res = await reader(c2.getImageData(0, 0, w, h), {formats: ["Code128", "Code39", "Code93", "DataMatrix", "QRCode"],
+                                                          tryHarder: true, maxNumberOfSymbols: 4});
+      for (const r of res || []) if (r.text && (r.isValid === undefined || r.isValid)) onCode(r.text);
+    } catch (e) {}
+    busy = false;
+  }
+  setTimeout(tick, 120);
+}
+
+async function startHtml5Fallback() {     // запасной движок — как было раньше
+  document.getElementById("cam").innerHTML = "";
+  const formats = [Html5QrcodeSupportedFormats.CODE_128, Html5QrcodeSupportedFormats.CODE_39,
+                   Html5QrcodeSupportedFormats.CODE_93, Html5QrcodeSupportedFormats.DATA_MATRIX, Html5QrcodeSupportedFormats.QR_CODE];
+  const sc = new Html5Qrcode("cam", {formatsToSupport: formats, verbose: false, experimentalFeatures: {useBarCodeDetectorIfSupported: true}});
+  sc.start({facingMode: "environment"},
+           {fps: 12, qrbox: (w, h) => ({width: Math.floor(w * 0.92), height: Math.max(60, Math.floor(Math.min(h, w) * 0.2))}),
+            videoConstraints: {facingMode: "environment", width: {ideal: 1920}, height: {ideal: 1080}, advanced: [{focusMode: "continuous"}]}},
+           onCode, () => {}).catch(camError);
+}
+
+(async () => {
+  try {
+    const m = await import("https://cdn.jsdelivr.net/npm/zxing-wasm@2/dist/es/reader/index.js");
+    const fn = m.readBarcodes || m.readBarcodesFromImageData;
+    if (!fn) throw new Error("no reader");
+    reader = (img, opt) => fn(img, opt);
+  } catch (e) {
+    return startHtml5Fallback();
+  }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({audio: false, video: {facingMode: {ideal: "environment"},
+                       width: {ideal: 1920}, height: {ideal: 1080}, advanced: [{focusMode: "continuous"}]}});
+    video.srcObject = stream; track = stream.getVideoTracks()[0];
+    await video.play().catch(() => {});
+    video.addEventListener("loadedmetadata", placeAim); window.addEventListener("resize", placeAim);
+    setTimeout(placeAim, 300); setTimeout(placeAim, 1200);
+    addTools(); tick();
+  } catch (e) { camError(e); }
+})();
 </script>
 </body>
 </html>
