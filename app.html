@@ -62,11 +62,38 @@
           margin: 0 auto 14px; animation: s 1s linear infinite; }
   @keyframes s { to { transform: rotate(360deg); } }
   #flash { position: fixed; inset: 0; background: rgba(40,200,90,.3); pointer-events: none; opacity: 0; transition: opacity .25s; z-index: 9; }
+  .tabs { display: flex; gap: 6px; margin-bottom: 8px; }
+  .tabs button { flex: 1; padding: 9px; font-size: 15px; }
+  .tabs button.on { background: var(--btn); color: var(--btnfg); font-weight: 600; }
+  .daynav { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 0; }
+  .daynav b { font-size: 17px; }
+  .daynav button { padding: 8px 14px; }
+  .sec { margin: 14px 0 6px; font-weight: 600; }
+  .ord { background: var(--card); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; }
+  .ord .top { display: flex; justify-content: space-between; font-size: 13px; color: var(--hint); }
+  .ord .ag { font-size: 16px; font-weight: 600; margin: 2px 0; }
+  .ord .sum { font-weight: 600; }
+  .pill { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 10px; background: var(--bg); }
+  .pill.wait { color: #c77700; } .pill.paid { color: var(--ok); } .pill.off { color: var(--bad); }
+  .line { background: var(--card); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; }
+  .line .hd { display: flex; justify-content: space-between; gap: 8px; }
+  .line .pr { font-weight: 700; white-space: nowrap; }
+  .line.gone { opacity: .5; text-decoration: line-through; }
+  .acts { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+  .acts button { padding: 7px 11px; font-size: 14px; }
+  .edit { display: flex; gap: 6px; margin-top: 8px; }
+  .edit input { padding: 8px; font-size: 16px; }
+  .bigact { width: 100%; margin-top: 10px; padding: 14px; font-size: 16px; }
+  .danger { color: var(--bad); }
+  #actmsg { white-space: pre-line; }
+  #busy { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 20; display: flex; align-items: center; justify-content: center; }
+  #busy > div { background: var(--bg); padding: 22px 26px; border-radius: 14px; text-align: center; }
+  .dev .pr { white-space: nowrap; }
   .hidden { display: none !important; }
 </style>
 </head>
 <body>
-<header><div class="steps"><span id="st1">1 Покупатель</span><span id="st2">2 Устройства</span><span id="st3">3 Цены</span><span id="st4">4 Проверка</span></div></header>
+<header><div class="tabs"><button id="tabNew" class="on">🛒 Новый заказ</button><button id="tabOrders">📋 Заказы</button></div><div class="steps" id="steps"><span id="st1">1 Покупатель</span><span id="st2">2 Устройства</span><span id="st3">3 Цены</span><span id="st4">4 Проверка</span></div></header>
 
 <section id="s0" class="big"><div class="spin"></div><div id="s0t">Загружаю склад…</div></section>
 
@@ -109,8 +136,27 @@
 
 <section id="s5" class="hidden big">
   <div id="s5wait"><div class="spin"></div><div>Создаю заказ в МойСкладе…<br><span class="hint">обычно 5–20 секунд</span></div></div>
-  <div id="s5done" class="hidden"><div class="e" id="s5e">✅</div><h2 id="s5h"></h2><div id="s5t" class="hint" style="white-space:pre-line;text-align:left"></div></div>
+  <div id="s5done" class="hidden"><div class="e" id="s5e">✅</div><h2 id="s5h"></h2><div id="s5t" class="hint" style="white-space:pre-line;text-align:left"></div>
+    <button class="bigact" id="toOrders">📋 Открыть заказы</button></div>
 </section>
+
+<section id="s6" class="hidden">
+  <div class="p">
+    <div class="daynav"><button id="dPrev">◀</button><b id="dLabel"></b><button id="dNext">▶</button></div>
+    <div id="olist"></div>
+    <button class="bigact" id="oRefresh">🔄 Обновить</button>
+  </div>
+</section>
+
+<section id="s7" class="hidden">
+  <div class="p">
+    <button class="link" id="oBack">← Все заказы</button>
+    <div id="actmsg" class="card hidden"></div>
+    <div id="odetail"></div>
+  </div>
+</section>
+
+<div id="busy" class="hidden"><div><div class="spin"></div><div id="busyT">Выполняю…</div></div></div>
 
 <div class="foot" id="foot"><button class="back hidden" id="back">←</button><button class="main" id="next" disabled>Далее</button></div>
 <div id="flash"></div>
@@ -175,9 +221,12 @@ function groups() {
 // ── экраны ──
 function show(step) {
   S.step = step;
-  for (let i = 0; i <= 5; i++) $("s" + i).classList.toggle("hidden", i !== step);
+  for (let i = 0; i <= 7; i++) $("s" + i).classList.toggle("hidden", i !== step);
   for (let i = 1; i <= 4; i++) { $("st" + i).className = i === step ? "on" : (i < step ? "done" : ""); }
-  $("foot").classList.toggle("hidden", step === 0);
+  $("steps").classList.toggle("hidden", step >= 6);
+  $("tabNew").className = step >= 6 ? "" : "on"; $("tabOrders").className = step >= 6 ? "on" : "";
+  $("foot").classList.toggle("hidden", step === 0 || step >= 6);
+  if (step === 6) renderOrders();
   $("back").classList.toggle("hidden", !(step >= 2 && step <= 4));
   if (step === 2) startCam(); else stopCam();
   render();
@@ -218,7 +267,7 @@ function render() {
       c.innerHTML = `<div><b></b><span class="code"></span></div><b></b>`;
       c.querySelectorAll("b")[0].textContent = `${i + 1}. ${shortName(l.name)}`;
       c.querySelector(".code").textContent = (/^\d+$/.test(l.imei) ? "IMEI " : "серийный ") + l.imei;
-      c.querySelectorAll("b")[1].textContent = fmt(l.price) + " ₽";
+      c.querySelectorAll("b")[1].textContent = fmt(l.price) + " ₽"; c.querySelectorAll("b")[1].className = "pr";
       box.appendChild(c);
     });
     $("sumTot").textContent = `Итого: ${L.length} шт. на ${fmt(L.reduce((s, l) => s + l.price, 0))} ₽`;
@@ -448,12 +497,181 @@ function done(ok, head, text) {
     S.agent = ""; S.devs = []; S.prices = {}; S.split = {}; S.cid = ""; $("agent").value = "";
     try { tg.HapticFeedback.notificationOccurred("success"); } catch (e) {}
     nb.textContent = "🛒 Новый заказ"; nb.onclick = () => { nb.onclick = nextHandler; loadData().then(() => show(1)); };
+    S.lastNum = (head.match(/№\s*(\S+)/) || [])[1] || null;
     $("back").classList.add("hidden");
   } else {
     nb.textContent = "← Назад к проверке"; nb.onclick = () => { nb.onclick = nextHandler; show(4); };
   }
 }
 const nextHandler = $("next").onclick;
+// ── вкладка «Заказы» (этап 2, 31.12.26): список за день, оплата, отказ, цена, убрать, возврат ──
+// Отказ = снять с проведения (решение Даниила): неоплаченный — заказ и отгрузка, оплаченный — ещё и входящий платёж.
+S.orders = []; S.dayOff = 0; S.openNum = null;
+const mskDay = off => new Intl.DateTimeFormat("en-CA", {timeZone: "Europe/Moscow"}).format(new Date(Date.now() - off * 86400000));
+const dayLabel = off => off === 0 ? "Сегодня" : off === 1 ? "Вчера" : mskDay(off).split("-").reverse().join(".");
+const codeTxt = c => (/^\d+$/.test(c) ? "IMEI " : "серийный ") + c;
+const active = o => o.lines.filter(l => !l.refunded);
+function models(o) {
+  const m = new Map();
+  active(o).forEach(l => { const n = shortName(l.name); m.set(n, (m.get(n) || 0) + 1); });
+  return [...m].map(([n, k]) => k > 1 ? `${n} ×${k}` : n).join(", ");
+}
+function pill(o) {
+  const cls = o.status === "оплачен" ? "paid" : o.status === "ждёт оплату" ? "wait" : "off";
+  return `<span class="pill ${cls}">${o.status === "ждёт оплату" ? "не оплачен" : o.status}</span>`;
+}
+const esc = t => String(t ?? "").replace(/[&<>"]/g, ch => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[ch]));
+
+function renderOrders() {
+  const day = mskDay(S.dayOff);
+  $("dLabel").textContent = dayLabel(S.dayOff); $("dNext").disabled = S.dayOff === 0; $("dPrev").disabled = S.dayOff >= 6;
+  const list = S.orders.filter(o => o.date === day);
+  const box = $("olist"); box.innerHTML = "";
+  if (!list.length) { box.innerHTML = `<div class="hint">За ${dayLabel(S.dayOff).toLowerCase()} заказов нет.</div>`; return; }
+  const groups = [["⏳ Не оплачены", list.filter(o => o.status === "ждёт оплату")],
+                  ["✅ Оплачены", list.filter(o => o.status === "оплачен")],
+                  ["❌ Отказы и возвраты", list.filter(o => o.status !== "ждёт оплату" && o.status !== "оплачен")]];
+  for (const [title, arr] of groups) {
+    if (!arr.length) continue;
+    const sum = arr.reduce((s, o) => s + (o.total || 0), 0);
+    const h = document.createElement("div"); h.className = "sec";
+    h.textContent = `${title} — ${arr.length} шт.` + (title.startsWith("❌") ? "" : ` на ${fmt(sum)} ₽`);
+    box.appendChild(h);
+    arr.forEach(o => {
+      const c = document.createElement("div"); c.className = "ord";
+      c.innerHTML = `<div class="top"><span>№ ${esc(o.num)} · ${esc((o.created || "").split(" ")[1] || "")}</span>${pill(o)}</div>
+        <div class="ag">${esc(o.agent)}</div><div><span class="sum">${active(o).length} шт. · ${fmt(o.total || 0)} ₽</span></div>
+        <div class="hint" style="margin:2px 0 0">${esc(models(o))}</div>`;
+      c.onclick = () => openOrder(o.num);
+      box.appendChild(c);
+    });
+  }
+}
+
+function openOrder(num, msg) {
+  S.openNum = num; show(7);
+  const am = $("actmsg");
+  if (msg) { am.textContent = msg.text; am.className = "card"; am.style.background = msg.ok ? "rgba(31,157,85,.15)" : "rgba(221,51,51,.13)"; }
+  else am.className = "card hidden";
+  renderDetail();
+}
+
+function renderDetail() {
+  const o = S.orders.find(x => x.num === S.openNum), box = $("odetail");
+  if (!o) { box.innerHTML = `<div class="hint">Заказ не найден — обновите список.</div>`; return; }
+  const wait = o.status === "ждёт оплату", paid = o.status === "оплачен", live = wait || paid, act = active(o);
+  box.innerHTML = `<h2 style="margin:6px 0 2px">№ ${esc(o.num)} ${pill(o)}</h2>
+    <div class="ag" style="font-size:17px;font-weight:600">${esc(o.agent)}</div>
+    <div class="hint" style="margin:2px 0 8px">${esc(o.created || "")}${o.who ? " · " + esc(o.who) : ""}${o.payment ? " · входящий № " + esc(o.payment) : ""}</div>`;
+  o.lines.forEach(l => {
+    const c = document.createElement("div"); c.className = "line" + (l.refunded ? " gone" : "");
+    c.innerHTML = `<div class="hd"><div><b></b><div class="code"></div></div><div class="pr"></div></div>`;
+    c.querySelector("b").textContent = shortName(l.name) + (l.refunded ? " (возвращён)" : "");
+    c.querySelector(".code").textContent = codeTxt(l.imei);
+    c.querySelector(".pr").textContent = fmt(l.price) + " ₽";
+    if (live && !l.refunded) {
+      const acts = document.createElement("div"); acts.className = "acts";
+      const bp = document.createElement("button"); bp.textContent = "✏️ Цена";
+      bp.onclick = () => priceEditor(c, o, l);
+      acts.appendChild(bp);
+      if (act.length > 1) {
+        const br = document.createElement("button"); br.className = "danger";
+        br.textContent = wait ? "🗑 Убрать" : "↩️ Вернул";
+        br.onclick = () => wait
+          ? ask(`Убрать из заказа ${shortName(l.name)} (${l.imei})? Устройство вернётся на остаток.`,
+                () => runAction({act: "remove", num: o.num, imeis: [l.imei]}, "Убираю устройство…"))
+          : ask(`Клиент вернул ${shortName(l.name)} (${l.imei}) и получил назад ${fmt(l.price)} ₽? Сумма входящего платежа уменьшится, устройство вернётся на остаток.`,
+                () => runAction({act: "refund", num: o.num, imeis: [l.imei]}, "Оформляю возврат…"));
+        acts.appendChild(br);
+      }
+      c.appendChild(acts);
+    }
+    box.appendChild(c);
+  });
+  const tot = document.createElement("div"); tot.className = "tot"; tot.textContent = `Итого: ${act.length} шт. на ${fmt(o.total || 0)} ₽`;
+  box.appendChild(tot);
+  if (wait) {
+    const bpay = document.createElement("button"); bpay.className = "main bigact"; bpay.textContent = `💵 Деньги получены — ${fmt(o.total)} ₽`;
+    bpay.onclick = () => ask(`Провести входящий платёж ${fmt(o.total)} ₽ по заказу № ${o.num} (${o.agent})? Только если деньги уже получены и ровно эта сумма. Дали меньше — не проводите, напишите Даниилу.`,
+                             () => runAction({act: "pay", num: o.num}, "Провожу платёж…"));
+    box.appendChild(bpay);
+    const bref = document.createElement("button"); bref.className = "bigact danger"; bref.textContent = "❌ Отказ — снять заказ с проведения";
+    bref.onclick = () => ask(`Отказ от заказа № ${o.num} (${o.agent})? Заказ и отгрузка будут сняты с проведения, товар вернётся на остаток.`,
+                             () => runAction({act: "refuse", num: o.num}, "Снимаю с проведения…"));
+    box.appendChild(bref);
+  } else if (paid) {
+    const bref = document.createElement("button"); bref.className = "bigact danger"; bref.textContent = "↩️ Вернуть деньги и отменить заказ";
+    bref.onclick = () => ask(`Клиент вернул всё и получил назад ${fmt(o.total)} ₽? Входящий платёж, отгрузка и заказ № ${o.num} будут сняты с проведения, товар вернётся на остаток.`,
+                             () => runAction({act: "refuse", num: o.num}, "Снимаю с проведения…"));
+    box.appendChild(bref);
+  } else {
+    const n = document.createElement("div"); n.className = "hint";
+    n.textContent = "Заказ отменён: документы в МойСкладе сняты с проведения, товар на остатке.";
+    box.appendChild(n);
+  }
+}
+
+function priceEditor(card, o, l) {
+  if (card.querySelector(".edit")) return;
+  const ed = document.createElement("div"); ed.className = "edit";
+  ed.innerHTML = `<input inputmode="decimal" placeholder="новая цена, напр. 75000"><button class="main">Сохранить</button><button>✕</button>`;
+  const inp = ed.querySelector("input"), [bs, bx] = ed.querySelectorAll("button");
+  bx.onclick = () => ed.remove();
+  bs.onclick = () => {
+    const p = parsePrice(inp.value);
+    if (!priceOk(p)) { inp.focus(); return; }
+    const same = active(o).filter(x => modelKey(x.name) === modelKey(l.name));
+    const one = () => runAction({act: "setprice", num: o.num, price: p, imeis: [l.imei]}, "Меняю цену…");
+    if (same.length < 2) return ask(`Цена ${shortName(l.name)}: ${fmt(l.price)} → ${fmt(p)} ₽?` + (o.status === "оплачен" ? " Сумма входящего платежа изменится." : ""), one);
+    choose(`Цена ${fmt(p)} ₽`, `Для одного устройства или для всех ${same.length} шт. ${shortName(l.name)} в заказе?`,
+           [{id: "all", text: `Всем ${same.length} шт.`}, {id: "one", text: "Только этому"}],
+           id => id === "all" ? runAction({act: "setprice", num: o.num, price: p, imeis: same.map(x => x.imei)}, "Меняю цену…")
+                              : id === "one" ? one() : null);
+  };
+  card.appendChild(ed); inp.focus();
+}
+
+function ask(text, yes) {
+  text = text.slice(0, 250);
+  if (tg && tg.showConfirm) { try { return tg.showConfirm(text, ok => { if (ok) yes(); }); } catch (e) {} }
+  if (confirm(text)) yes();
+}
+function choose(title, text, buttons, cb) {
+  if (tg && tg.showPopup) {
+    try { return tg.showPopup({title: title.slice(0, 60), message: text.slice(0, 250),
+                               buttons: [...buttons.map(b => ({id: b.id, type: "default", text: b.text})), {type: "cancel"}]}, cb); } catch (e) {}
+  }
+  const a = confirm(text + "\n\nОК — " + buttons[0].text + ", Отмена — " + buttons[1].text);
+  cb(a ? buttons[0].id : buttons[1].id);
+}
+
+async function runAction(action, busyText) {
+  $("busyT").textContent = busyText || "Выполняю…"; $("busy").classList.remove("hidden");
+  let res = null;
+  try {
+    const r = await api("/app/action", {action});
+    if (!r.ok) throw new Error(r.error === "access" ? "нет доступа" : (r.error || "код " + r._status));
+    const t0 = Date.now();
+    while (Date.now() - t0 < 120000) {
+      await new Promise(x => setTimeout(x, 2000));
+      const q = await api("/app/result", {id: r.id}).catch(() => ({}));
+      if (q.ok && q.done) { res = q.result || {}; break; }
+    }
+    if (!res) res = {ok: false, text: "Бот не ответил за 2 минуты (Mac выключен или нет интернета). Не повторяйте — сначала обновите список и проверьте статус."};
+  } catch (e) { res = {ok: false, text: "❗ Не отправилось: " + e.message}; }
+  await loadData();
+  $("busy").classList.add("hidden");
+  try { tg.HapticFeedback.notificationOccurred(res.ok ? "success" : "error"); } catch (e) {}
+  openOrder(action.num, res);
+}
+
+$("tabNew").onclick = () => { if (S.step >= 6) show(S.devs.length ? 2 : 1); };
+$("tabOrders").onclick = () => { S.dayOff = 0; show(6); loadData().then(() => { if (S.step === 6) renderOrders(); }); };
+$("dPrev").onclick = () => { if (S.dayOff < 6) { S.dayOff++; renderOrders(); } };
+$("dNext").onclick = () => { if (S.dayOff > 0) { S.dayOff--; renderOrders(); } };
+$("oRefresh").onclick = () => { $("oRefresh").textContent = "⏳ Обновляю…"; loadData().then(() => { $("oRefresh").textContent = "🔄 Обновить"; renderOrders(); }); };
+$("oBack").onclick = () => show(6);
+$("toOrders").onclick = () => { S.dayOff = 0; show(6); if (S.lastNum) openOrder(S.lastNum); };
 
 // ── загрузка ──
 async function loadData() {
@@ -463,7 +681,7 @@ async function loadData() {
     if (r.ok) {
       S.stock = new Map(); const st = r.stock || {names: [], items: []};
       for (const [c, n] of st.items || []) S.stock.set(c, st.names[n]);
-      S.stockAt = r.stock_at; S.agents = r.agents || [];
+      S.stockAt = r.stock_at; S.agents = r.agents || []; S.orders = r.orders || [];
       return true;
     }
     if (r.error === "access") { $("s0t").textContent = "Проверяю, что вы в группе «Движение денег»…"; await new Promise(x => setTimeout(x, 4000)); continue; }
@@ -474,8 +692,13 @@ async function loadData() {
   return false;
 }
 
+// подсказки об оплате — во вкладке «Заказы» (кнопки оплаты в группе убраны, решение Даниила 31.12.26)
+document.querySelector("#s4 .p > .hint:last-child").textContent = "Нажмите «Создать заказ» — бот создаст в МойСкладе заказ и отгрузку с одним номером. Деньги вносим потом, когда отдадите товар: вкладка «📋 Заказы» → заказ → «💵 Деньги получены».";
+const _done = done;
+done = (ok, head, text) => _done(ok, head, String(text).replace("«💵 Оплата получена» в группе", "вкладка «📋 Заказы» → «💵 Деньги получены»").replace("«📋 Заказы сегодня» в группе", "вкладку «📋 Заказы»"));
+
 (async () => {
-  if (!INIT) { $("s0t").innerHTML = "Откройте приложение из Telegram — кнопкой «📱 Приложение заказов» в группе «Движение денег»."; return; }
+  if (!INIT) { $("s0t").innerHTML = "Откройте приложение из Telegram — кнопкой «🛒 Создать заказ» в группе «Движение денег»."; return; }
   if (!(await loadData())) return;
   const d = loadDraft();
   if (d) {
