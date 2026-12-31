@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Сканер IMEI</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<style>
+  :root { --bg: var(--tg-theme-bg-color, #fff); --fg: var(--tg-theme-text-color, #111);
+          --hint: var(--tg-theme-hint-color, #888); --btn: var(--tg-theme-button-color, #2a7de1);
+          --btnfg: var(--tg-theme-button-text-color, #fff); --card: var(--tg-theme-secondary-bg-color, #f2f3f5); }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.35 -apple-system, system-ui, sans-serif; background: var(--bg); color: var(--fg); }
+  #cam { width: 100%; background: #000; min-height: 220px; }
+  #cam video { width: 100% !important; object-fit: cover; }
+  .bar { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; }
+  .cnt { font-weight: 600; font-size: 17px; }
+  .hint { color: var(--hint); font-size: 13px; padding: 0 14px 8px; }
+  #flash { position: fixed; inset: 0; background: rgba(40,200,90,.35); pointer-events: none; opacity: 0; transition: opacity .25s; }
+  #last { margin: 0 14px 8px; padding: 8px 10px; border-radius: 10px; background: var(--card); font-size: 14px; min-height: 36px; }
+  ul { list-style: none; margin: 0; padding: 0 14px 90px; }
+  li { display: flex; justify-content: space-between; align-items: center; padding: 9px 10px; margin-bottom: 6px;
+       border-radius: 10px; background: var(--card); font-family: ui-monospace, Menlo, monospace; font-size: 15px; }
+  li small { font-family: -apple-system, system-ui, sans-serif; color: var(--hint); margin-left: 8px; }
+  li button { border: 0; background: none; color: #d33; font-size: 20px; padding: 0 4px; }
+  #send { position: fixed; left: 14px; right: 14px; bottom: 14px; padding: 14px; border: 0; border-radius: 12px;
+          background: var(--btn); color: var(--btnfg); font-size: 16px; font-weight: 600; display: none; }
+  #err { color: #d33; padding: 10px 14px; display: none; }
+</style>
+</head>
+<body>
+<div id="cam"></div>
+<div id="err"></div>
+<div class="bar"><span class="cnt" id="cnt">Кодов: 0</span><span class="hint" id="mode">наведите на штрихкод</span></div>
+<div id="last">Наведите полоску прицела на штрихкод <b>IMEI/MEID</b> (это IMEI1), коробки по очереди. Писк = прочитан.</div>
+<div class="hint">IMEI2 закройте пальцем. PS5 — штрихкод серийного номера. Серийник iPhone, EID и UPC сканер сам пропускает.</div>
+<ul id="list"></ul>
+<button id="send">✅ Готово — отправить боту</button>
+<div id="flash"></div>
+<script>
+const tg = window.Telegram && Telegram.WebApp;
+if (tg) { tg.ready(); tg.expand(); }
+const codes = [];                       // [{code, kind}]
+const MAX_BYTES = 4000;                 // Telegram sendData — до 4096 байт
+
+function luhn(s) {
+  let sum = 0;
+  for (let i = 0; i < s.length; i++) {
+    let d = +s[s.length - 1 - i];
+    if (i % 2) { d *= 2; if (d > 9) d -= 9; }
+    sum += d;
+  }
+  return sum % 10 === 0;
+}
+// IMEI — ровно 15 цифр с контрольной суммой (IMEI1 и IMEI2 по содержимому не различить — IMEI2 закрывают пальцем).
+// Серийник берём только длинный (PS5: S01F56601K7E11974748, 15–22 знака).
+// Отсекаем: серийник iPhone (SCMQ2NC9065, ~11 знаков), артикул (MJW44LL/A), UPC/EAN (12–13 цифр), EID (32 цифры).
+function classify(raw) {
+  if (!raw || raw.includes("/")) return null;
+  const c = raw.replace(/[^A-Za-z0-9]/g, "").toUpperCase();
+  if (/^\d{15}$/.test(c)) return luhn(c) ? {code: c, kind: "IMEI"} : null;
+  if (/^\d+$/.test(c)) return null;
+  if (c.length >= 15 && c.length <= 22 && /\d/.test(c) && /[A-Z]/.test(c)) return {code: c, kind: "серийный"};
+  return null;
+}
+
+let ctx;
+function beep() {
+  try {
+    ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.value = 1500; g.gain.value = 0.15; o.connect(g); g.connect(ctx.destination);
+    o.start(); o.stop(ctx.currentTime + 0.09);
+  } catch (e) {}
+  if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred("success");
+  else if (navigator.vibrate) navigator.vibrate(60);
+  const f = document.getElementById("flash"); f.style.opacity = 1; setTimeout(() => f.style.opacity = 0, 200);
+}
+
+function payload() { return JSON.stringify({codes: codes.map(x => x.code)}); }
+
+function render() {
+  const ul = document.getElementById("list");
+  ul.innerHTML = "";
+  codes.slice().reverse().forEach(x => {
+    const li = document.createElement("li");
+    li.innerHTML = `<span>${x.code}<small>${x.kind}</small></span>`;
+    const b = document.createElement("button"); b.textContent = "✕";
+    b.onclick = () => { codes.splice(codes.indexOf(x), 1); render(); };
+    li.appendChild(b); ul.appendChild(li);
+  });
+  const imei = codes.filter(x => x.kind === "IMEI").length;
+  document.getElementById("cnt").textContent = `Кодов: ${codes.length}` + (imei ? ` (IMEI ${imei})` : "");
+  const btn = document.getElementById("send");
+  btn.style.display = codes.length ? "block" : "none";
+  const full = new Blob([payload()]).size > MAX_BYTES;
+  btn.textContent = full ? "⚠️ Много кодов — отправьте эту часть" : `✅ Готово — отправить боту (${codes.length})`;
+}
+
+let lastRaw = "", lastAt = 0;
+function onCode(raw) {
+  const now = Date.now();
+  if (raw === lastRaw && now - lastAt < 1500) return;
+  lastRaw = raw; lastAt = now;
+  const x = classify(raw);
+  if (!x) return;
+  if (codes.some(y => y.code === x.code)) {
+    document.getElementById("last").textContent = `Уже есть: ${x.code}`;
+    return;
+  }
+  if (new Blob([JSON.stringify({codes: codes.map(y => y.code).concat(x.code)})]).size > MAX_BYTES) {
+    document.getElementById("last").textContent = "⚠️ Список полный — нажмите «Отправить», потом откройте сканер снова.";
+    return;
+  }
+  codes.push(x); beep(); render();
+  document.getElementById("last").textContent = `✅ ${x.kind}: ${x.code} — следующая коробка`;
+}
+
+document.getElementById("send").onclick = () => {
+  if (!codes.length) return;
+  if (tg && tg.sendData && tg.initData !== undefined) {
+    try { tg.sendData(payload()); return; } catch (e) {}
+  }
+  alert("Открыто не из Telegram — коды:\n" + codes.map(x => x.code).join("\n"));
+};
+
+const formats = [Html5QrcodeSupportedFormats.CODE_128, Html5QrcodeSupportedFormats.CODE_39,
+                 Html5QrcodeSupportedFormats.CODE_93, Html5QrcodeSupportedFormats.DATA_MATRIX,
+                 Html5QrcodeSupportedFormats.QR_CODE];
+const scanner = new Html5Qrcode("cam", {formatsToSupport: formats, verbose: false,
+                                        experimentalFeatures: {useBarCodeDetectorIfSupported: true}});
+scanner.start({facingMode: "environment"},
+              {fps: 12, qrbox: (w, h) => ({width: Math.floor(w * 0.92), height: Math.max(60, Math.floor(Math.min(h, w) * 0.2))}),
+               videoConstraints: {facingMode: "environment", width: {ideal: 1920}, height: {ideal: 1080},
+                                  advanced: [{focusMode: "continuous"}]}},
+              onCode, () => {})
+  .catch(e => {
+    const el = document.getElementById("err"); el.style.display = "block";
+    el.textContent = "Камера не включилась: " + e + ". Разрешите Telegram доступ к камере (Настройки телефона → Telegram → Камера) и откройте сканер снова.";
+  });
+</script>
+</body>
+</html>
