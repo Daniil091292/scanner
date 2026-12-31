@@ -46,7 +46,10 @@
 <div id="flash"></div>
 <script>
 const tg = window.Telegram && Telegram.WebApp;
-if (tg) { tg.ready(); tg.expand(); }
+// Кнопка «📱 Приложение заказов» открывает эту же мини-апп с ?startapp=app → переходим в приложение заказов.
+const GO_APP = !!(tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param === "app");
+if (GO_APP) location.replace("app.html" + location.search + location.hash);
+if (tg && !GO_APP) { tg.ready(); tg.expand(); }
 const codes = [];                       // [{code, kind}]
 // Посредник (Cloudflare Worker): сканер открыт в группе по прямой ссылке → коды идут сюда, бот забирает.
 // Открыт кнопкой в личке (initData пустой) → по-старому через Telegram sendData.
@@ -224,6 +227,7 @@ async function startHtml5Fallback() {     // запасной движок — �
 }
 
 (async () => {
+  if (GO_APP) return;
   try {
     const m = await import("https://cdn.jsdelivr.net/npm/zxing-wasm@2/dist/es/reader/index.js");
     const fn = m.readBarcodes || m.readBarcodesFromImageData;
