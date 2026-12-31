@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Заказы</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root { --bg: var(--tg-theme-bg-color, #fff); --fg: var(--tg-theme-text-color, #111);
+          --hint: var(--tg-theme-hint-color, #888); --btn: var(--tg-theme-button-color, #2a7de1);
+          --btnfg: var(--tg-theme-button-text-color, #fff); --card: var(--tg-theme-secondary-bg-color, #f2f3f5);
+          --ok: #1f9d55; --bad: #d33; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.4 -apple-system, system-ui, sans-serif; background: var(--bg); color: var(--fg); padding-bottom: 96px; }
+  header { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 10px 14px 8px; border-bottom: 1px solid var(--card); }
+  .steps { display: flex; gap: 6px; font-size: 12px; color: var(--hint); }
+  .steps span { flex: 1; text-align: center; padding: 4px 0; border-radius: 8px; background: var(--card); }
+  .steps span.on { background: var(--btn); color: var(--btnfg); }
+  .steps span.done { color: var(--ok); }
+  h2 { font-size: 19px; margin: 14px 14px 6px; }
+  .p { padding: 0 14px; }
+  .hint { color: var(--hint); font-size: 13px; margin: 4px 0 10px; }
+  input { width: 100%; font: inherit; font-size: 17px; padding: 12px; border-radius: 10px; border: 1px solid var(--hint);
+          background: var(--bg); color: var(--fg); }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .row input { flex: 1; }
+  button { font: inherit; border: 0; border-radius: 10px; padding: 12px 14px; background: var(--card); color: var(--fg); }
+  button.main { background: var(--btn); color: var(--btnfg); font-weight: 600; }
+  button:disabled { opacity: .45; }
+  .sugg { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px; }
+  .sugg button { padding: 7px 11px; font-size: 14px; }
+  .card { background: var(--card); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; }
+  .dev { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .dev b { display: block; font-size: 15px; }
+  .code { font-family: ui-monospace, Menlo, monospace; font-size: 13px; color: var(--hint); }
+  .x { background: none; color: var(--bad); font-size: 20px; padding: 2px 6px; }
+  #cam { position: relative; width: 100%; background: #000; height: 34vh; overflow: hidden; }
+  #cam video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  #aim { position: absolute; left: 2.5%; right: 2.5%; border: 2px solid #3ddc84; border-radius: 8px;
+         box-shadow: 0 0 0 2000px rgba(0,0,0,.35); pointer-events: none; }
+  #aim::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: rgba(255,60,60,.8); }
+  #tools { position: absolute; right: 8px; bottom: 8px; display: flex; gap: 6px; }
+  #tools button { border-radius: 16px; padding: 6px 11px; background: rgba(0,0,0,.55); color: #fff; font-size: 14px; }
+  #tools button.on { background: #3ddc84; color: #000; }
+  #msg { margin: 8px 14px; padding: 9px 11px; border-radius: 10px; background: var(--card); font-size: 14px; min-height: 38px; }
+  #msg.ok { background: rgba(31,157,85,.15); } #msg.bad { background: rgba(221,51,51,.13); }
+  .foot { position: fixed; left: 0; right: 0; bottom: 0; padding: 10px 14px 14px; background: var(--bg); display: flex; gap: 8px;
+          border-top: 1px solid var(--card); z-index: 6; }
+  .foot button { flex: 1; padding: 14px; font-size: 16px; }
+  .foot button.back { flex: 0 0 auto; }
+  .grp { background: var(--card); border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; }
+  .grp .t { font-weight: 600; margin-bottom: 8px; }
+  .grp input { font-size: 18px; }
+  .link { background: none; color: var(--btn); padding: 6px 0; font-size: 14px; }
+  .unit { display: flex; gap: 8px; align-items: center; margin-top: 6px; }
+  .unit .code { flex: 1; }
+  .unit input { width: 46%; flex: none; padding: 8px; font-size: 16px; }
+  .tot { font-size: 20px; font-weight: 700; margin: 8px 0; }
+  .big { text-align: center; padding: 30px 14px; }
+  .big .e { font-size: 54px; }
+  .spin { width: 42px; height: 42px; border: 4px solid var(--card); border-top-color: var(--btn); border-radius: 50%;
+          margin: 0 auto 14px; animation: s 1s linear infinite; }
+  @keyframes s { to { transform: rotate(360deg); } }
+  #flash { position: fixed; inset: 0; background: rgba(40,200,90,.3); pointer-events: none; opacity: 0; transition: opacity .25s; z-index: 9; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<header><div class="steps"><span id="st1">1 Покупатель</span><span id="st2">2 Устройства</span><span id="st3">3 Цены</span><span id="st4">4 Проверка</span></div></header>
+
+<section id="s0" class="big"><div class="spin"></div><div id="s0t">Загружаю склад…</div></section>
+
+<section id="s1" class="hidden">
+  <h2>Кто купил?</h2>
+  <div class="p">
+    <input id="agent" autocomplete="off" placeholder="@ник, имя или телефон">
+    <div class="hint">Пример: <b>@art99991</b> или <b>Артём +79991234567</b>. Знакомые покупатели появятся подсказкой — нажмите на нужного.</div>
+    <div class="sugg" id="sugg"></div>
+  </div>
+</section>
+
+<section id="s2" class="hidden">
+  <div id="cam"><video id="video" playsinline muted autoplay></video><div id="aim"></div><div id="tools"></div></div>
+  <div id="msg">Наведите рамку на штрихкод <b>IMEI/MEID</b> (IMEI2 закройте пальцем), у PS5 — нижний штрихкод с серийным номером. Коробки по очереди.</div>
+  <div class="p">
+    <div class="row"><input id="manual" autocomplete="off" placeholder="или впишите IMEI / серийный"><button id="addm">Добавить</button></div>
+    <div class="hint" id="stockAge"></div>
+    <div id="devs"></div>
+  </div>
+</section>
+
+<section id="s3" class="hidden">
+  <h2>Цены</h2>
+  <div class="p">
+    <div class="hint">Одинаковые модели собраны в группы: впишите <b>цену за 1 штуку</b> — она встанет на все устройства группы. Если в группе цены разные — «разные цены». Можно «80к».</div>
+    <div id="groups"></div>
+  </div>
+</section>
+
+<section id="s4" class="hidden">
+  <h2>Проверьте заказ</h2>
+  <div class="p">
+    <div class="card"><div class="hint" style="margin:0">Покупатель</div><b id="sumAgent"></b></div>
+    <div id="sumLines"></div>
+    <div class="tot" id="sumTot"></div>
+    <div class="hint">Нажмите «Создать заказ» — бот создаст в МойСкладе заказ и отгрузку с одним номером. Деньги вносим потом, когда отдадите товар («💵 Оплата получена» в группе).</div>
+  </div>
+</section>
+
+<section id="s5" class="hidden big">
+  <div id="s5wait"><div class="spin"></div><div>Создаю заказ в МойСкладе…<br><span class="hint">обычно 5–20 секунд</span></div></div>
+  <div id="s5done" class="hidden"><div class="e" id="s5e">✅</div><h2 id="s5h"></h2><div id="s5t" class="hint" style="white-space:pre-line;text-align:left"></div></div>
+</section>
+
+<div class="foot" id="foot"><button class="back hidden" id="back">←</button><button class="main" id="next" disabled>Далее</button></div>
+<div id="flash"></div>
+
+<script>
+// Приложение заказов (этап 1, 31.12.26). Данные склада и покупателей — с посредника (их выкладывает бот на Mac),
+// заказ уходит посреднику, бот создаёт его тем же orders.py create и возвращает итог.
+const tg = window.Telegram && Telegram.WebApp;
+if (tg) { tg.ready(); tg.expand(); try { tg.enableClosingConfirmation(); } catch (e) {} }
+const RELAY = "https://scanner-relay.daniilzheleznov.workers.dev";
+const INIT = (tg && tg.initData) || "";
+const $ = id => document.getElementById(id);
+const S = {step: 0, agent: "", devs: [], prices: {}, split: {}, stock: new Map(), stockAt: null, agents: [], cid: ""};
+const DRAFT = "orders_app_draft_v1";
+
+function saveDraft() {
+  try { localStorage.setItem(DRAFT, JSON.stringify({at: Date.now(), agent: S.agent, devs: S.devs, prices: S.prices, split: S.split, cid: S.cid})); } catch (e) {}
+}
+function loadDraft() {
+  try {
+    const d = JSON.parse(localStorage.getItem(DRAFT) || "null");
+    if (d && Date.now() - d.at < 6 * 3600 * 1000 && (d.agent || (d.devs || []).length)) return d;
+  } catch (e) {}
+  return null;
+}
+function clearDraft() { try { localStorage.removeItem(DRAFT); } catch (e) {} }
+
+async function api(path, body) {
+  const r = await fetch(RELAY + path, {method: "POST", headers: {"Content-Type": "text/plain"}, body: JSON.stringify({init: INIT, ...body})});
+  const j = await r.json().catch(() => ({}));
+  j._status = r.status;
+  return j;
+}
+
+// ── названия и группы ──
+function shortName(n) {
+  n = String(n || "");
+  const m = n.match(/\s*\/\s*(\S+)\s*$/); if (m) n = n.slice(0, m.index);
+  return n.replace(/^(Смартфон|Apple)\s+/, "").replace(/\s*\([^)]*\)/g, "").replace(/\s+GB\b/g, "")
+          .replace(/\s*\+\s*eSim/ig, "").replace(/Playstation/ig, "PS").trim();
+}
+const modelKey = n => String(n || "").replace(/\s*\/\s*\S+\s*$/, "").trim().toLowerCase();
+const fmt = x => Math.round(x).toLocaleString("ru-RU").replace(/,/g, " ");
+function parsePrice(s) {
+  s = String(s || "").toLowerCase().replace(/\s|\u00a0/g, "");
+  if (!s) return NaN;
+  let mult = 1; if (/[кk]$/.test(s)) { mult = 1000; s = s.slice(0, -1); }
+  if (/^\d{1,3}([.,]\d{3})+$/.test(s)) s = s.replace(/[.,]/g, ""); else s = s.replace(",", ".");
+  const v = parseFloat(s) * mult;
+  return isFinite(v) ? Math.round(v) : NaN;
+}
+function groups() {
+  const g = [], idx = {};
+  for (const d of S.devs) {
+    const k = modelKey(d.name);
+    if (!(k in idx)) { idx[k] = g.length; g.push({key: k, name: shortName(d.name), devs: []}); }
+    g[idx[k]].devs.push(d);
+  }
+  return g;
+}
+
+// ── экраны ──
+function show(step) {
+  S.step = step;
+  for (let i = 0; i <= 5; i++) $("s" + i).classList.toggle("hidden", i !== step);
+  for (let i = 1; i <= 4; i++) { $("st" + i).className = i === step ? "on" : (i < step ? "done" : ""); }
+  $("foot").classList.toggle("hidden", step === 0);
+  $("back").classList.toggle("hidden", !(step >= 2 && step <= 4));
+  if (step === 2) startCam(); else stopCam();
+  render();
+  window.scrollTo(0, 0);
+}
+
+function render() {
+  const nb = $("next");
+  if (S.step === 1) {
+    nb.textContent = "Далее → устройства"; nb.disabled = !S.agent.trim();
+    const q = S.agent.trim().toLowerCase();
+    const list = (q ? S.agents.filter(a => a.toLowerCase().includes(q) && a.toLowerCase() !== q) : S.agents).slice(0, 8);
+    $("sugg").innerHTML = "";
+    list.forEach(a => { const b = document.createElement("button"); b.textContent = a;
+      b.onclick = () => { S.agent = a; $("agent").value = a; saveDraft(); render(); }; $("sugg").appendChild(b); });
+  }
+  if (S.step === 2) {
+    nb.textContent = S.devs.length ? `Далее → цены (${S.devs.length} шт.)` : "Отсканируйте устройства"; nb.disabled = !S.devs.length;
+    const box = $("devs"); box.innerHTML = "";
+    S.devs.slice().reverse().forEach(d => {
+      const c = document.createElement("div"); c.className = "card dev";
+      c.innerHTML = `<div><b></b><span class="code"></span></div>`;
+      c.querySelector("b").textContent = shortName(d.name);
+      c.querySelector(".code").textContent = (/^\d+$/.test(d.code) ? "IMEI " : "серийный ") + d.code;
+      const x = document.createElement("button"); x.className = "x"; x.textContent = "✕";
+      x.onclick = () => { S.devs = S.devs.filter(y => y !== d); saveDraft(); render(); };
+      c.appendChild(x); box.appendChild(c);
+    });
+    $("stockAge").textContent = S.stockAt ? `Склад на ${new Date(S.stockAt).toLocaleTimeString("ru-RU", {hour: "2-digit", minute: "2-digit"})} · в наличии ${S.stock.size} шт.` : "";
+  }
+  if (S.step === 3) { renderPrices(); }
+  if (S.step === 4) {
+    const L = lines();
+    $("sumAgent").textContent = S.agent;
+    const box = $("sumLines"); box.innerHTML = "";
+    L.forEach((l, i) => {
+      const c = document.createElement("div"); c.className = "card dev";
+      c.innerHTML = `<div><b></b><span class="code"></span></div><b></b>`;
+      c.querySelectorAll("b")[0].textContent = `${i + 1}. ${shortName(l.name)}`;
+      c.querySelector(".code").textContent = (/^\d+$/.test(l.imei) ? "IMEI " : "серийный ") + l.imei;
+      c.querySelectorAll("b")[1].textContent = fmt(l.price) + " ₽";
+      box.appendChild(c);
+    });
+    $("sumTot").textContent = `Итого: ${L.length} шт. на ${fmt(L.reduce((s, l) => s + l.price, 0))} ₽`;
+    nb.textContent = "✅ Создать заказ"; nb.disabled = !L.length;
+  }
+}
+
+function priceOf(d) {                    // цена устройства: своя (разные цены) или цена группы
+  const k = modelKey(d.name);
+  if (S.split[k]) return parsePrice((S.prices["u:" + d.code] ?? ""));
+  return parsePrice(S.prices[k] ?? "");
+}
+function lines() { return S.devs.map(d => ({imei: d.code, name: d.name, price: priceOf(d)})); }
+const priceOk = p => p >= 1000 && p <= 10000000;
+
+function renderPrices() {
+  const box = $("groups");
+  if (!box.dataset.built) {
+    box.innerHTML = "";
+    groups().forEach(g => {
+      const el = document.createElement("div"); el.className = "grp";
+      const t = document.createElement("div"); t.className = "t"; t.textContent = `${g.name} — ${g.devs.length} шт.`; el.appendChild(t);
+      const one = document.createElement("input"); one.inputMode = "decimal"; one.placeholder = "цена за 1 шт., напр. 80000";
+      one.value = S.prices[g.key] ?? "";
+      one.oninput = () => { S.prices[g.key] = one.value; saveDraft(); updNext(); };
+      el.appendChild(one);
+      const units = document.createElement("div");
+      g.devs.forEach(d => {
+        const u = document.createElement("div"); u.className = "unit";
+        u.innerHTML = `<span class="code"></span>`;
+        u.querySelector(".code").textContent = d.code;
+        const pi = document.createElement("input"); pi.inputMode = "decimal"; pi.placeholder = "цена";
+        pi.value = S.prices["u:" + d.code] ?? "";
+        pi.oninput = () => { S.prices["u:" + d.code] = pi.value; saveDraft(); updNext(); };
+        u.appendChild(pi); units.appendChild(u);
+      });
+      const tog = document.createElement("button"); tog.className = "link";
+      const sync = () => {
+        const on = !!S.split[g.key];
+        one.classList.toggle("hidden", on); units.classList.toggle("hidden", !on);
+        tog.textContent = on ? "← одна цена на всю группу" : (g.devs.length > 1 ? "разные цены в группе →" : "");
+        tog.classList.toggle("hidden", g.devs.length < 2);
+      };
+      tog.onclick = () => {
+        S.split[g.key] = !S.split[g.key];
+        if (S.split[g.key]) g.devs.forEach((d, i) => { if (!S.prices["u:" + d.code]) S.prices["u:" + d.code] = S.prices[g.key] || "";
+                                                     units.children[i].querySelector("input").value = S.prices["u:" + d.code]; });
+        saveDraft(); sync(); updNext();
+      };
+      el.appendChild(tog); el.appendChild(units); sync();
+      box.appendChild(el);
+    });
+    box.dataset.built = "1";
+  }
+  updNext();
+}
+function updNext() {
+  if (S.step !== 3) return;
+  const L = lines(), bad = L.filter(l => !priceOk(l.price)).length;
+  const nb = $("next");
+  nb.disabled = bad > 0;
+  nb.textContent = bad ? `Впишите цены (${bad} без цены)` : `Далее → проверка (${fmt(L.reduce((s, l) => s + l.price, 0))} ₽)`;
+}
+
+// ── кнопки ──
+$("agent").oninput = e => { S.agent = e.target.value; saveDraft(); render(); };
+$("back").onclick = () => { if (S.step === 3) $("groups").dataset.built = ""; show(S.step - 1); };
+$("next").onclick = async () => {
+  if (S.step === 1) return show(2);
+  if (S.step === 2) { $("groups").dataset.built = ""; return show(3); }
+  if (S.step === 3) return show(4);
+  if (S.step === 4) return submit();
+};
+
+function luhn(s) { let sum = 0; for (let i = 0; i < s.length; i++) { let d = +s[s.length - 1 - i]; if (i % 2) { d *= 2; if (d > 9) d -= 9; } sum += d; } return sum % 10 === 0; }
+function classify(raw) {
+  if (!raw || raw.includes("/")) return null;
+  const c = raw.replace(/[^A-Za-z0-9]/g, "").toUpperCase();
+  if (/^\d{15}$/.test(c)) return luhn(c) ? c : null;
+  if (/^\d+$/.test(c)) return null;
+  if (c.length >= 15 && c.length <= 22 && /\d/.test(c) && /[A-Z]/.test(c)) return c;
+  return null;
+}
+function say(t, cls) { const m = $("msg"); m.textContent = t; m.className = cls || ""; }
+let ctx;
+function beep(ok) {
+  try {
+    ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.value = ok ? 1500 : 300; g.gain.value = 0.15; o.connect(g); g.connect(ctx.destination);
+    o.start(); o.stop(ctx.currentTime + (ok ? 0.09 : 0.25));
+  } catch (e) {}
+  if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred(ok ? "success" : "error");
+  if (ok) { const f = $("flash"); f.style.opacity = 1; setTimeout(() => f.style.opacity = 0, 200); }
+}
+let lastRaw = "", lastAt = 0, lastBad = "";
+function addCode(raw, manual) {
+  const now = Date.now();
+  if (!manual && raw === lastRaw && now - lastAt < 1500) return;
+  lastRaw = raw; lastAt = now;
+  const c = manual ? raw.replace(/[^A-Za-z0-9]/g, "").toUpperCase() : classify(raw);
+  if (!c) { if (manual) say("❗ Это не IMEI и не серийный номер. IMEI — 15 цифр, серийный PS5 — S01-…", "bad"); return; }
+  if (S.devs.some(d => d.code === c)) { say(`Уже в списке: ${c}`); return; }
+  const name = S.stock.get(c);
+  if (!name) {
+    if (lastBad === c && !manual) return;
+    lastBad = c; beep(false);
+    say(`❌ ${c} — нет на складе. Если это IMEI2 — отсканируйте IMEI/MEID (верхний). Если коробку только что приняли — подождите пару минут. Если товар продан — его не продать.`, "bad");
+    return;
+  }
+  S.devs.push({code: c, name}); saveDraft(); beep(true);
+  say(`✅ ${shortName(name)} — ${c}. Следующая коробка.`, "ok");
+  render();
+}
+$("addm").onclick = () => { const v = $("manual").value.trim(); if (v) { addCode(v, true); $("manual").value = ""; } };
+$("manual").onkeydown = e => { if (e.key === "Enter") $("addm").onclick(); };
+
+// ── камера (ZXing-C++ wasm, как в сканере) ──
+const video = $("video"), aim = $("aim"), tools = $("tools");
+const AIM_H = 0.30;
+let track = null, reader = null, busy = false, camOn = false, ticking = false;
+function placeAim() {
+  const vw = video.videoWidth, vh = video.videoHeight, ew = video.clientWidth, eh = video.clientHeight;
+  if (!vw || !vh) return;
+  const sc = Math.max(ew / vw, eh / vh), h = vh * AIM_H * sc;
+  aim.style.top = ((eh - h) / 2) + "px"; aim.style.height = h + "px";
+}
+function addTools() {
+  tools.innerHTML = "";
+  let caps = {};
+  try { caps = track.getCapabilities ? track.getCapabilities() : {}; } catch (e) {}
+  if (caps.zoom && caps.zoom.max >= 1.5) {
+    const bs = [1, 2, 3].filter(z => z <= caps.zoom.max).map(z => {
+      const b = document.createElement("button"); b.textContent = z + "×"; if (z === 1) b.className = "on";
+      b.onclick = async () => { try { await track.applyConstraints({advanced: [{zoom: Math.max(caps.zoom.min || 1, z)}]}); } catch (e) {}
+                                bs.forEach(x => x.className = ""); b.className = "on"; };
+      tools.appendChild(b); return b;
+    });
+  }
+  if (caps.torch) {
+    const b = document.createElement("button"); b.textContent = "🔦"; let on = false;
+    b.onclick = async () => { on = !on; try { await track.applyConstraints({advanced: [{torch: on}]}); } catch (e) {} b.className = on ? "on" : ""; };
+    tools.appendChild(b);
+  }
+}
+const canvas = document.createElement("canvas"), c2 = canvas.getContext("2d", {willReadFrequently: true});
+async function tick() {
+  if (!camOn) { ticking = false; return; }
+  if (!busy && video.readyState >= 2 && reader) {
+    busy = true;
+    try {
+      const vw = video.videoWidth, vh = video.videoHeight;
+      const w = Math.round(vw * 0.95), h = Math.round(vh * AIM_H), x = Math.round((vw - w) / 2), y = Math.round((vh - h) / 2);
+      canvas.width = w; canvas.height = h;
+      c2.drawImage(video, x, y, w, h, 0, 0, w, h);
+      const res = await reader(c2.getImageData(0, 0, w, h), {formats: ["Code128", "Code39", "Code93", "DataMatrix", "QRCode"], tryHarder: true, maxNumberOfSymbols: 4});
+      for (const r of res || []) if (r.text && (r.isValid === undefined || r.isValid)) addCode(r.text, false);
+    } catch (e) {}
+    busy = false;
+  }
+  setTimeout(tick, 120);
+}
+async function startCam() {
+  if (camOn) return;
+  camOn = true;
+  try {
+    if (!reader) {
+      const m = await import("https://cdn.jsdelivr.net/npm/zxing-wasm@2/dist/es/reader/index.js");
+      const fn = m.readBarcodes || m.readBarcodesFromImageData;
+      reader = (img, opt) => fn(img, opt);
+    }
+    const stream = await navigator.mediaDevices.getUserMedia({audio: false, video: {facingMode: {ideal: "environment"},
+                       width: {ideal: 1920}, height: {ideal: 1080}, advanced: [{focusMode: "continuous"}]}});
+    if (!camOn) { stream.getTracks().forEach(t => t.stop()); return; }
+    video.srcObject = stream; track = stream.getVideoTracks()[0];
+    await video.play().catch(() => {});
+    setTimeout(placeAim, 300); setTimeout(placeAim, 1200);
+    addTools();
+    if (!ticking) { ticking = true; tick(); }
+  } catch (e) {
+    camOn = false;
+    say("Камера не включилась: " + e + ". Разрешите Telegram доступ к камере или впишите IMEI вручную ниже.", "bad");
+  }
+}
+function stopCam() {
+  camOn = false;
+  try { if (video.srcObject) video.srcObject.getTracks().forEach(t => t.stop()); } catch (e) {}
+  video.srcObject = null; track = null;
+}
+video.addEventListener("loadedmetadata", placeAim); window.addEventListener("resize", placeAim);
+
+// ── отправка заказа ──
+async function submit() {
+  const L = lines();
+  if (!L.length || L.some(l => !priceOk(l.price))) return;
+  S.cid = S.cid || (Date.now().toString(36) + Math.random().toString(36).slice(2, 8));
+  saveDraft();
+  show(5);
+  $("s5wait").classList.remove("hidden"); $("s5done").classList.add("hidden");
+  $("next").textContent = "Ждём…"; $("next").disabled = true;
+  let id;
+  try {
+    const r = await api("/app/order", {order: {agent: S.agent.trim(), cid: S.cid, lines: L.map(l => ({imei: l.imei, price: l.price}))}});
+    if (!r.ok) throw new Error(r.error === "access" ? "нет доступа" : (r.error || "код " + r._status));
+    id = r.id;
+  } catch (e) { return done(false, "Не отправилось", "❗ " + e.message + "\nПроверьте интернет и нажмите «Назад», потом снова «Создать заказ» — данные не пропали."); }
+  const t0 = Date.now();
+  while (Date.now() - t0 < 120000) {
+    await new Promise(r => setTimeout(r, 2000));
+    try {
+      const r = await api("/app/result", {id});
+      if (r.ok && r.done) {
+        const res = r.result || {};
+        return res.ok ? done(true, `Заказ № ${res.num} создан`, (res.text || "") + "\n\n💵 Когда отдадите товар и получите деньги — «💵 Оплата получена» в группе.")
+                      : done(false, "Заказ не создан", res.text || "Ошибка");
+      }
+    } catch (e) {}
+  }
+  done(false, "Нет ответа от бота", "Бот не ответил за 2 минуты (Mac выключен или нет интернета).\nНЕ создавайте заказ заново: сначала проверьте «📋 Заказы сегодня» в группе.");
+}
+function done(ok, head, text) {
+  $("s5wait").classList.add("hidden"); $("s5done").classList.remove("hidden");
+  $("s5e").textContent = ok ? "✅" : "❗"; $("s5h").textContent = head; $("s5t").textContent = text;
+  const nb = $("next"); nb.disabled = false;
+  if (ok) {
+    clearDraft();
+    S.agent = ""; S.devs = []; S.prices = {}; S.split = {}; S.cid = ""; $("agent").value = "";
+    try { tg.HapticFeedback.notificationOccurred("success"); } catch (e) {}
+    nb.textContent = "🛒 Новый заказ"; nb.onclick = () => { nb.onclick = nextHandler; loadData().then(() => show(1)); };
+    $("back").classList.add("hidden");
+  } else {
+    nb.textContent = "← Назад к проверке"; nb.onclick = () => { nb.onclick = nextHandler; show(4); };
+  }
+}
+const nextHandler = $("next").onclick;
+
+// ── загрузка ──
+async function loadData() {
+  for (let i = 0; i < 12; i++) {
+    let r;
+    try { r = await api("/app/data", {}); } catch (e) { $("s0t").textContent = "Нет связи, пробую ещё…"; await new Promise(x => setTimeout(x, 3000)); continue; }
+    if (r.ok) {
+      S.stock = new Map(); const st = r.stock || {names: [], items: []};
+      for (const [c, n] of st.items || []) S.stock.set(c, st.names[n]);
+      S.stockAt = r.stock_at; S.agents = r.agents || [];
+      return true;
+    }
+    if (r.error === "access") { $("s0t").textContent = "Проверяю, что вы в группе «Движение денег»…"; await new Promise(x => setTimeout(x, 4000)); continue; }
+    if (r._status === 401) { $("s0t").innerHTML = "❗ Откройте приложение кнопкой в группе «Движение денег» (Telegram не подтвердил вход)."; return false; }
+    $("s0t").textContent = "Ошибка " + (r.error || r._status) + ", пробую ещё…"; await new Promise(x => setTimeout(x, 3000));
+  }
+  $("s0t").innerHTML = "❗ Нет доступа. Напишите любое сообщение в группе «Движение денег» и откройте приложение снова через минуту.";
+  return false;
+}
+
+(async () => {
+  if (!INIT) { $("s0t").innerHTML = "Откройте приложение из Telegram — кнопкой «📱 Приложение заказов» в группе «Движение денег»."; return; }
+  if (!(await loadData())) return;
+  const d = loadDraft();
+  if (d) {
+    S.agent = d.agent || ""; S.devs = (d.devs || []).filter(x => S.stock.has(x.code)); S.prices = d.prices || {}; S.split = d.split || {}; S.cid = d.cid || "";
+    $("agent").value = S.agent;
+    show(S.devs.length ? 2 : 1);
+    if (d.devs && d.devs.length) say(`Восстановил незаконченный заказ: ${S.devs.length} шт.` + (S.devs.length < d.devs.length ? ` (${d.devs.length - S.devs.length} уже не на складе — убрал)` : ""), "ok");
+  } else show(1);
+})();
+</script>
+</body>
+</html>
