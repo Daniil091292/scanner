@@ -42,7 +42,11 @@
 const tg = window.Telegram && Telegram.WebApp;
 if (tg) { tg.ready(); tg.expand(); }
 const codes = [];                       // [{code, kind}]
-const MAX_BYTES = 4000;                 // Telegram sendData — до 4096 байт
+// Посредник (Cloudflare Worker): сканер открыт в группе по прямой ссылке → коды идут сюда, бот забирает.
+// Открыт кнопкой в личке (initData пустой) → по-старому через Telegram sendData.
+const RELAY = "https://scanner-relay.daniilzheleznov.workers.dev";
+const VIA_RELAY = !!(tg && tg.initData && RELAY.startsWith("https://"));
+const MAX_BYTES = VIA_RELAY ? 9000 : 4000;   // sendData — до 4096 байт
 
 function luhn(s) {
   let sum = 0;
@@ -117,9 +121,28 @@ function onCode(raw) {
   document.getElementById("last").textContent = `✅ ${x.kind}: ${x.code} — следующая коробка`;
 }
 
-document.getElementById("send").onclick = () => {
-  if (!codes.length) return;
-  if (tg && tg.sendData && tg.initData !== undefined) {
+let sending = false;
+document.getElementById("send").onclick = async () => {
+  if (!codes.length || sending) return;
+  const btn = document.getElementById("send"), last = document.getElementById("last");
+  if (VIA_RELAY) {
+    sending = true; btn.textContent = "⏳ Отправляю…";
+    try {
+      const r = await fetch(RELAY + "/submit", {method: "POST", headers: {"Content-Type": "text/plain"},
+                            body: JSON.stringify({init: tg.initData, codes: codes.map(x => x.code)})});
+      const j = await r.json().catch(() => ({}));
+      if (!j.ok) throw new Error(j.error || ("код " + r.status));
+      last.textContent = `✅ Отправлено ${codes.length} — список устройств появится в чате через пару секунд`;
+      if (tg.HapticFeedback) tg.HapticFeedback.notificationOccurred("success");
+      setTimeout(() => tg.close(), 1200);
+      return;
+    } catch (e) {
+      sending = false; render();
+      last.textContent = "❗ Не отправилось (" + e.message + "). Проверьте интернет и нажмите «Готово» ещё раз — коды не пропали.";
+      return;
+    }
+  }
+  if (tg && tg.sendData) {
     try { tg.sendData(payload()); return; } catch (e) {}
   }
   alert("Открыто не из Telegram — коды:\n" + codes.map(x => x.code).join("\n"));
