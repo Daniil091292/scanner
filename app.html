@@ -1414,7 +1414,7 @@ function supPricesOk() {
   return !bad;
 }
 function supRenderCheck() {
-  const box = $("pSum"); box.innerHTML = "";
+  const box = $("pSum"); box.innerHTML = ""; $("pErr").classList.add("hidden");
   const L = S.sup.lines.filter(l => l.imeis.length);
   const h = document.createElement("div"); h.className = "card";
   h.textContent = `Поставщик: ${S.sup.agent.trim()} · ${dmy(S.sup.day)}`; box.appendChild(h);
@@ -1446,7 +1446,7 @@ $("pNext2").onclick = () => {
 };
 $("pBack3").onclick = () => supStage(2);
 $("pNext3").onclick = () => { if (!supPricesOk()) return; if (S.sup.target) return supAddGo(); supStage(4); };
-$("pBack4").onclick = () => supStage(3);
+$("pBack4").onclick = () => supStage(3); function supBad(r) { const e = $("pErr"); e.classList.remove("hidden"); e.style.background = "rgba(221,51,51,.13)"; e.innerHTML = ""; if (!r.bad || !r.bad.length) { e.textContent = r.text || "Ошибка"; return; } const t = document.createElement("div"); t.textContent = "❗ Эти IMEI принять нельзя:"; e.appendChild(t); r.bad.forEach(b => { const l = S.sup.lines.find(x => x.imeis.includes(b.imei)); const d = document.createElement("div"); d.style.marginTop = "6px"; d.textContent = `• ${l ? supName(l) + ": " : ""}${b.imei} — ${b.why}`; e.appendChild(d); }); const btn = document.createElement("button"); btn.className = "bigact danger"; btn.textContent = `🗑 Убрать их из приёмки (${r.bad.length} шт)`; btn.onclick = () => { const set = new Set(r.bad.map(b => b.imei)); let k = 0; S.sup.lines.forEach(l => { const n0 = l.imeis.length; l.imeis = l.imeis.filter(i => !set.has(i)); k += n0 - l.imeis.length; }); supSave(); supRender(); e.classList.remove("hidden"); e.style.background = "rgba(31,157,85,.15)"; e.textContent = `Убрал ${k} шт. Проверьте итог и нажмите «Провести приёмку» ещё раз.`; }; e.appendChild(btn); }   // проблемные IMEI: показать модель и убрать кнопкой (Даниил 01.01.27)
 $("pGo").onclick = () => {
   const L = S.sup.lines.filter(l => l.imeis.length);
   ask(`Провести приёмку: ${S.sup.agent.trim()}, ${supCount()} шт на ${fmt(S.sup.total)} ₽, датой ${dmy(S.sup.day)}` + (S.sup.pay ? `, с платежом на ${fmt(S.sup.total)} ₽?` : ", без платежа?"), async () => {
@@ -1455,7 +1455,7 @@ $("pGo").onclick = () => {
     if (r.ok) { const day = S.sup.day; supClear(); supSave(); S.sup.stage = 5; const t = $("pResT"); t.textContent = r.text;
       if (r.num) { const o = document.createElement("div"); o.style.cssText = "margin-top:8px;color:var(--btn);font-weight:600"; o.textContent = "Открыть приёмку  ›"; t.appendChild(o);
         t.onclick = () => supOpen(r.num, day); } supRender(); }
-    else { $("pErr").textContent = r.text || "Ошибка"; $("pErr").classList.remove("hidden"); }
+    else supBad(r);
   });
 };
 async function supAddGo() {
