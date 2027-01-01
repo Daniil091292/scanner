@@ -1234,11 +1234,12 @@ function supLoad() {
 }
 function supClear() { try { localStorage.removeItem(SUP_KEY); } catch (e) {}
   Object.assign(S.sup, {stage: 1, agent: "", day: mskDay(0), lines: [], cur: null, ask: null, pay: null, cid: "", target: null}); }
-const supScanning = () => S.step === 10 && !S.sup.fix && S.sup.stage === 2;
+const supScanning = () => S.step === 10 && !S.sup.fix && S.sup.stage === 2 && (!S.sup.view || S.sup.scanImei);
 const supCount = () => S.sup.lines.reduce((s, l) => s + l.imeis.length, 0);
 const supShort = n => shortName(n).replace(/^iPhone\s+/i, "");
 function supSay(t, cls) { const m = $("pMsg"); m.textContent = t; m.style.background = cls === "bad" ? "rgba(221,51,51,.13)" : cls === "ok" ? "rgba(31,157,85,.15)" : ""; }
 function supCam() {
+  $("pCamSlot").classList.toggle("hidden", !supScanning());
   if (supScanning()) { $("pCamSlot").appendChild($("cam")); startCam(); } else if (S.step === 10) stopCam();
 }
 function openSup() { show(10); supLoad(); supRender(); }
@@ -1269,72 +1270,100 @@ function supRender() {
   if (st === 4) supRenderCheck();
   supCam();
 }
+// Сканер v2 (Даниил 01.01.27): штрихкоды этикеток подряд → список моделей; нажал на модель → «📷 Добавить IMEI» → IMEI подряд.
+(() => {
+  $("pAsk").classList.add("hidden"); $("pOther").classList.add("hidden");
+  const row = $("pManual").parentNode; row.classList.add("hidden");
+  const lk = document.createElement("button"); lk.className = "link"; lk.id = "pManLink"; row.before(lk);
+  lk.onclick = () => { row.classList.toggle("hidden"); if (!row.classList.contains("hidden")) $("pManual").focus(); };
+  const hd = document.createElement("div"); hd.id = "pHead"; $("pS2").prepend(hd);
+})();
+S.sup.view = null; S.sup.scanImei = false; S.sup.pend = {}; S.sup.bcBad = {};
+const SUP_HINT_LIST = "Наводите на штрихкоды этикеток подряд — модели появятся списком. Потом нажмите на модель → «📷 Добавить IMEI».";
+function supToList() { S.sup.view = null; S.sup.scanImei = false; supSay(SUP_HINT_LIST); supRender(); window.scrollTo(0, 0); }
 function supRenderScan() {
-  const ask = $("pAsk"); ask.innerHTML = "";
-  if (S.sup.ask) {
+  let v = S.sup.view, l = v ? S.sup.lines.find(x => x.product === v) : null;
+  if (v && !l) { S.sup.view = v = null; S.sup.scanImei = false; }
+  const hd = $("pHead"), box = $("pList"); hd.innerHTML = ""; box.innerHTML = "";
+  $("pManLink").textContent = l ? "⌨️ вписать IMEI вручную" : "⌨️ вписать штрихкод вручную";
+  $("pManual").placeholder = l ? "IMEI / серийный номер" : "штрихкод этикетки";
+  const nb = $("pNext2"); $("pBack2").classList.toggle("hidden", !!l);
+  if (l) {
+    const bk = document.createElement("button"); bk.className = "link"; bk.textContent = "← Все модели"; bk.onclick = supToList; hd.appendChild(bk);
     const c = document.createElement("div"); c.className = "card";
-    c.innerHTML = `<div class="hint" style="margin:0"></div><b style="display:block;margin:4px 0;font-size:16px"></b><div class="row"><button class="main">✅ Да, это он</button><button>❌ Нет</button></div>`;
-    c.querySelector(".hint").textContent = "Штрихкод " + S.sup.ask.barcode; c.querySelector("b").textContent = S.sup.ask.name;
-    const [y, n] = c.querySelectorAll("button");
-    y.onclick = () => { const p = S.sup.ask; S.sup.ask = null; S.sup.cur = p;
-      if (!S.sup.lines.some(l => l.product === p.product)) S.sup.lines.push({product: p.product, name: p.name, imeis: [], price: ""});
-      supSay(`Сейчас: ${supShort(p.name)}. Сканируйте IMEI1 (IMEI2 закройте пальцем), у PS5 — серийный номер.`, "ok"); supSave(); supRender(); };
-    n.onclick = () => { S.sup.ask = null; supSay("Отсканируйте штрихкод этикетки ещё раз."); supRender(); };
-    ask.appendChild(c);
+    c.innerHTML = `<b style="display:block;font-size:16px"></b><div class="hint" style="margin:2px 0 0"></div>`;
+    c.querySelector("b").textContent = supShort(l.name);
+    c.querySelector(".hint").textContent = (l.barcode ? `штрихкод ${l.barcode} · ` : "") + `${l.imeis.length} шт`;
+    hd.appendChild(c);
+    if (!S.sup.scanImei) { const ab = document.createElement("button"); ab.className = "main bigact"; ab.style.marginBottom = "10px"; ab.textContent = "📷 Добавить IMEI";
+      ab.onclick = () => { S.sup.scanImei = true; supSay("Сканируйте IMEI1 подряд (IMEI2 закройте пальцем), у PS5 — серийный номер.", "ok"); supRender(); };
+      hd.appendChild(ab); }
+    if (l.imeis.length) {
+      const lc = document.createElement("div"); lc.className = "line";
+      l.imeis.slice().reverse().forEach(i => {
+        const r = document.createElement("div"); r.className = "unit"; r.innerHTML = `<span class="code"></span>`; r.querySelector(".code").textContent = i;
+        const x = document.createElement("button"); x.className = "x"; x.textContent = "✕";
+        x.onclick = () => { l.imeis = l.imeis.filter(y => y !== i); supSay(`Убрал ${i}.`); supSave(); supRender(); };
+        r.appendChild(x); lc.appendChild(r); });
+      box.appendChild(lc);
+    }
+    nb.disabled = false; nb.textContent = "✅ Готово — к списку моделей";
+    return;
   }
-  $("pOther").classList.toggle("hidden", !S.sup.cur);
-  const box = $("pList"); box.innerHTML = "";
-  S.sup.lines.forEach(l => {
-    const cur = S.sup.cur && S.sup.cur.product === l.product, open = cur || S.sup.open[l.product];
-    const c = document.createElement("div"); c.className = "line"; if (cur) c.style.outline = "2px solid var(--btn)";
-    const h = document.createElement("div"); h.className = "hd"; h.innerHTML = `<b></b><span class="pr"></span>`;
-    h.querySelector("b").textContent = supShort(l.name) + (cur ? " · сейчас" : ""); h.querySelector(".pr").textContent = l.imeis.length + " шт";
-    h.onclick = () => { if (!cur) { S.sup.open[l.product] = !S.sup.open[l.product]; supRender(); } };
-    c.appendChild(h);
-    if (open) l.imeis.slice().reverse().forEach(i => {
-      const r = document.createElement("div"); r.className = "unit"; r.innerHTML = `<span class="code"></span>`; r.querySelector(".code").textContent = i;
-      const x = document.createElement("button"); x.className = "x"; x.textContent = "✕";
-      x.onclick = () => { l.imeis = l.imeis.filter(y => y !== i); supSay(`Убрал ${i}.`); supSave(); supRender(); };
-      r.appendChild(x); c.appendChild(r); });
-    else { const m = document.createElement("div"); m.className = "hint"; m.style.margin = "4px 0 0"; m.textContent = "▸ показать IMEI"; c.appendChild(m); }
-    if (!cur) { const b = document.createElement("button"); b.className = "link"; b.textContent = "Сканировать в эту модель";
-      b.onclick = () => { S.sup.cur = {product: l.product, name: l.name}; supSay(`Сейчас: ${supShort(l.name)}. Сканируйте IMEI1.`, "ok"); supSave(); supRender(); };
-      c.appendChild(b); }
+  if (!S.sup.lines.length) { const h = document.createElement("div"); h.className = "hint"; h.textContent = "Пока ни одной модели."; box.appendChild(h); }
+  S.sup.lines.forEach(m => {
+    const c = document.createElement("div"); c.className = "line"; c.style.cursor = "pointer";
+    c.innerHTML = `<div class="hd"><div><b></b><div class="hint" style="margin:2px 0 0"></div></div><div class="row" style="flex:none"></div></div>`;
+    c.querySelector("b").textContent = supShort(m.name);
+    c.querySelector(".hint").textContent = `${m.imeis.length} шт` + (m.imeis.length ? "" : " · нажмите, чтобы добавить IMEI");
+    const x = document.createElement("button"); x.className = "x"; x.textContent = "✕";
+    x.onclick = e => { e.stopPropagation();
+      const rm = () => { S.sup.lines = S.sup.lines.filter(y => y !== m); supSave(); supRender(); };
+      if (m.imeis.length) ask(`Убрать ${supShort(m.name)} и ${m.imeis.length} IMEI из приёмки?`, rm); else rm(); };
+    const ar = document.createElement("span"); ar.textContent = "›"; ar.style.cssText = "font-size:22px;color:var(--hint)";
+    c.querySelector(".row").append(x, ar);
+    c.onclick = () => { S.sup.view = m.product; S.sup.scanImei = false; supSay("Нажмите «📷 Добавить IMEI» и сканируйте подряд."); supRender(); window.scrollTo(0, 0); };
     box.appendChild(c);
   });
   const n = supCount();
-  $("pNext2").disabled = !n;
-  $("pNext2").textContent = n ? (S.sup.target ? `Далее (${n} шт.)` : `Далее → цены (${n} шт.)`) : "Отсканируйте устройства";
+  nb.disabled = !n;
+  nb.textContent = n ? (S.sup.target ? `Далее (${n} шт.)` : `Далее → цены (${n} шт.)`) : "Отсканируйте IMEI в моделях";
 }
 async function supBarcode(code) {
-  if (S.sup.bc[code]) return supAsk(S.sup.bc[code]);
-  S.sup.busy = true; supSay(`Ищу товар по штрихкоду ${code}…`);
+  const add = p => {
+    if (S.sup.lines.some(l => l.product === p.product)) return;
+    S.sup.lines.push({product: p.product, name: p.name, barcode: code, imeis: [], price: ""});
+    beep(true); supSay(`+ ${supShort(p.name)}`, "ok"); supSave(); if (S.step === 10) supRender();
+  };
+  if (S.sup.bc[code]) return add(S.sup.bc[code]);
+  if (S.sup.pend[code] || S.sup.bcBad[code]) return;
+  S.sup.pend[code] = 1; supSay(`Ищу товар по штрихкоду ${code}…`);
   const r = await runJob("exp", {sup_bc: code}, "", true);
-  S.sup.busy = false;
-  if (!r || !r.ok) { beep(false); return supSay((r && r.text) || "Не нашёл товар", "bad"); }
+  delete S.sup.pend[code];
+  if (!r || !r.ok) { S.sup.bcBad[code] = 1; beep(false); return supSay((r && r.text) || `Не нашёл товар по штрихкоду ${code}`, "bad"); }
   S.sup.bc[code] = {product: r.product, name: r.name, barcode: code};
   try { localStorage.setItem("sup_bc_v1", JSON.stringify(S.sup.bc)); } catch (e) {}
-  supAsk(S.sup.bc[code]);
+  add(S.sup.bc[code]);
 }
-function supAsk(p) { beep(true); S.sup.ask = p; supSay("Проверьте модель и нажмите «Да».", "ok"); supRender(); }
 function supCode(raw, manual) {
-  if (!supScanning() || S.sup.busy || S.sup.ask) return;
+  if (!(manual ? S.step === 10 && S.sup.stage === 2 && !S.sup.fix : supScanning())) return;
   const now = Date.now();
   if (!manual && raw === S.sup.lastRaw && now - S.sup.lastAt < 1500) return;
   S.sup.lastRaw = raw; S.sup.lastAt = now;
   const t = String(raw).trim(), dig = t.replace(/\D/g, ""), isBc = /^\d{8,14}$/.test(t);
-  if (!S.sup.cur) {
-    if (isBc) return supBarcode(dig);
-    if (manual || classify(t)) supSay("Сначала отсканируйте штрихкод этикетки товара (58×40) — потом IMEI.", "bad");
+  const l = S.sup.view ? S.sup.lines.find(x => x.product === S.sup.view) : null;
+  if (!l) {                                   // список моделей: только штрихкоды этикеток
+    if (isBc) { if (manual) delete S.sup.bcBad[dig]; return supBarcode(dig); }
+    if (manual || (classify(t) && S.sup.lastBad !== t)) { S.sup.lastBad = t; supSay("Это IMEI. Сначала нажмите на модель в списке, потом «📷 Добавить IMEI».", "bad"); }
     return;
   }
   const c = manual ? (isBc ? null : t.replace(/[^A-Za-z0-9]/g, "").toUpperCase()) : classify(t);
-  if (!c) { if (isBc && (manual || S.sup.bc[dig])) return supBarcode(dig); return; }
-  if (S.sup.lines.some(l => l.imeis.includes(c))) { beep(false); return supSay(`${c} уже в списке.`, "bad"); }
-  if (S.stock.has(c)) { beep(false); return supSay(`❌ ${c} уже на складе (${supShort(S.stock.get(c))}) — второй раз не принимаю.`, "bad"); }
-  const l = S.sup.lines.find(x => x.product === S.sup.cur.product);
+  if (!c) { if (manual) supSay("Это не IMEI и не серийный номер.", "bad"); return; }   // штрихкоды этикеток внутри модели не нужны
+  const dupIn = S.sup.lines.find(x => x.imeis.includes(c));
+  if (dupIn) { if (manual || dupIn !== l) { if (S.sup.lastBad !== c || manual) { S.sup.lastBad = c; supSay(dupIn === l ? `${c} уже в списке.` : `${c} уже в модели ${supShort(dupIn.name)}.`, "bad"); } } return; }
+  if (S.stock.has(c)) { if (!manual && S.sup.lastBad === c) return; S.sup.lastBad = c; beep(false); return supSay(`❌ ${c} уже на складе (${supShort(S.stock.get(c))}) — второй раз не принимаю.`, "bad"); }
   l.imeis.push(c); beep(true); supSave();
-  supSay(`✅ ${supShort(l.name)}: ${l.imeis.length} шт. Следующий IMEI.`, "ok"); supRender();
+  supSay(`✅ ${c} · ${l.imeis.length} шт`, "ok"); supRender();
 }
 function supRenderPrices() {
   const box = $("pPrices"); box.innerHTML = "";
@@ -1379,12 +1408,12 @@ $("pAgent").oninput = e => { S.sup.agent = e.target.value; supSave(); $("pNext1"
   const q = S.sup.agent.trim().toLowerCase(), box = $("pSugg"); box.innerHTML = "";
   (q ? S.agents.filter(a => a.toLowerCase().includes(q) && a.toLowerCase() !== q) : S.agents).slice(0, 8).forEach(a => {
     const b = document.createElement("button"); b.textContent = a; b.onclick = () => { S.sup.agent = a; supSave(); supRender(); }; box.appendChild(b); }); };
-$("pNext1").onclick = () => { if (!S.sup.cid) S.sup.cid = Date.now().toString(36) + Math.random().toString(36).slice(2, 8); supStage(2); };
+$("pNext1").onclick = () => { if (!S.sup.cid) S.sup.cid = Date.now().toString(36) + Math.random().toString(36).slice(2, 8); S.sup.view = null; S.sup.scanImei = false; supSay(SUP_HINT_LIST); supStage(2); };
 $("pAddm").onclick = () => { const v = $("pManual").value.trim(); if (v) { supCode(v, true); $("pManual").value = ""; } };
 $("pManual").onkeydown = e => { if (e.key === "Enter") $("pAddm").onclick(); };
-$("pOther").onclick = () => { S.sup.cur = null; supSay("Отсканируйте штрихкод этикетки другой модели."); supSave(); supRender(); };
-$("pBack2").onclick = () => supStage(S.sup.target ? 2 : 1);
+$("pBack2").onclick = () => S.sup.view ? supToList() : supStage(S.sup.target ? 2 : 1);
 $("pNext2").onclick = () => {
+  if (S.sup.view) return supToList();
   if (!S.sup.target) return supStage(3);
   const have = new Set(S.sup.target.products);
   if (S.sup.lines.some(l => l.imeis.length && !have.has(l.product))) return supStage(3);
@@ -1489,7 +1518,7 @@ function supDetail(x, box) {
   });
   if (ed) { const b1 = document.createElement("button"); b1.className = "bigact"; b1.textContent = "➕ Досканировать";
     b1.onclick = () => { supClear(); S.sup.target = {num: x.num, agent: x.agent, products: x.lines.map(l => l.product)};
-      S.sup.agent = x.agent; S.sup.fix = false; S.sup.openNum = null; S.sup.stage = 2; supSave(); supRender(); };
+      S.sup.agent = x.agent; S.sup.fix = false; S.sup.openNum = null; S.sup.stage = 2; S.sup.view = null; S.sup.scanImei = false; supSay(SUP_HINT_LIST); supSave(); supRender(); };
     box.appendChild(b1); }
   const pc = document.createElement("div"); pc.className = "card"; pc.style.marginTop = "12px";
   pc.innerHTML = `<b style="display:block">Платёж поставщику</b><div class="hint" style="margin:2px 0 0"></div>`;
