@@ -897,8 +897,8 @@ $("cRep").onclick = () => openCash("rep");
 $("tabCash").onclick = () => { cashMsg(null); loadData().then(() => openCash()); };
 
 const RF = [["ship_ph", "📦 Отгрузка: телефоны", "ship_ph"], ["ship_ps", "🎮 Отгрузка: PS5", "ship_ps"], ["returns", "↩️ Возвраты", "returns"],
-            ["swaps", "🔁 Подмены", null], ["stock", "📱 Остаток телефонов", "stock"], ["balance", "💼 Баланс (без маржи)", null],
-            ["margin", "➕ Маржа от Юры (если есть)", null], ["cash", "💵 Остаток кассы", "cash"]];
+            ["swaps", "🔁 Подмены", null], ["stock", "📱 Остаток телефонов", "stock"],
+            ["cash", "💵 Остаток кассы", "cash"]];
 async function renderRep() {
   dayChips($("rDays"), [1, 0], S.cash.rDay, o => { S.cash.rDay = o; renderRep(); });
   const day = mskDay(S.cash.rDay), rep = S.reports[day];
@@ -957,7 +957,7 @@ function checkRep() {
     if (Math.abs(v[k] - h[hk]) >= 1) { r.classList.add("bad"); mism.push(`${RF.find(x => x[0] === k)[1].replace(/^\S+\s/, "")}: у вас ${fmt(v[k])}, МойСклад ${fmt(h[hk])}`); }
     else r.classList.add("ok");
   });
-  const need = ["ship_ph", "returns", "stock", "balance", "cash"].filter(k => v[k] === null || isNaN(v[k]));
+  const need = ["ship_ph", "returns", "stock", "cash"].filter(k => v[k] === null || isNaN(v[k]));
   $("rSend").disabled = need.length > 0;
   S.cash.mism = mism;
   return {v, mism, need};
