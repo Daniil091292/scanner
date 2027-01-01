@@ -92,10 +92,14 @@
   .chips { display: flex; gap: 6px; margin: 8px 0; flex-wrap: wrap; }
   .chips button { padding: 8px 12px; font-size: 14px; }
   .chips button.on { background: var(--btn); color: var(--btnfg); }
-  .ilist { max-height: 38vh; overflow: auto; margin: 6px 0; }
-  .item { padding: 9px 10px; border-radius: 10px; background: var(--card); margin-bottom: 5px; }
-  .item.on { outline: 2px solid var(--btn); }
-  .item small { display: block; color: var(--hint); font-size: 12px; }
+  .ilist { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 6px 0; }
+  .item { padding: 10px; border-radius: 10px; background: var(--card); font-size: 14px; line-height: 1.25; cursor: pointer; }
+  .item b { display: block; }
+  .item.on { background: var(--btn); color: var(--btnfg); }
+  .item small { display: block; color: var(--hint); font-size: 11px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .item.on small { color: var(--btnfg); }
+  .item.more { grid-column: 1 / -1; text-align: center; color: var(--btn); font-weight: 600; }
+  .step { font-weight: 600; margin: 12px 0 4px; }
   .frow { background: var(--card); border-radius: 12px; padding: 8px 10px; margin-bottom: 8px; }
   .frow label { font-size: 13px; color: var(--hint); display: block; margin-bottom: 4px; }
   .frow .hintms { font-size: 12px; color: var(--hint); margin-top: 4px; }
@@ -191,9 +195,11 @@
     <button class="link" id="eBack">← Касса</button>
     <h2 style="margin:4px 0" id="eHead">Новый расход</h2>
     <div class="chips" id="eDays2"></div>
-    <input id="eSearch" autocomplete="off" placeholder="🔎 Статья: начните печатать — такси, заправка, бухгалтер…">
+    <div class="step">1️⃣ Статья расхода — нажмите нужную</div>
+    <input id="eSearch" autocomplete="off" placeholder="🔎 или найдите: такси, бензин, коробки…">
     <div class="ilist" id="eItems"></div>
     <div id="ePick" class="hidden">
+      <div class="step" id="ePickT">2️⃣ Сумма и комментарий</div>
       <div class="row" style="margin-top:6px"><input id="eAmount" inputmode="decimal" placeholder="сумма" style="flex:0 0 38%"><input id="eNote" autocomplete="off" placeholder="комментарий"></div>
       <button class="bigact" id="eAdd">➕ Добавить в корзину</button>
     </div>
@@ -822,22 +828,34 @@ function openExpEditor(b) {
   S.cash.replace = b ? b.bid : null;
   S.cash.basket = b ? b.lines.map(l => ({item: l.item, amount: l.amount, note: l.note})) : [];
   S.cash.eIso2 = b ? b.day : (S.cash.eIso >= expMin() ? S.cash.eIso : mskDay(0));
-  S.cash.pick = null; $("eSearch").value = ""; $("eAmount").value = ""; $("eNote").value = "";
+  S.cash.pick = null; S.cash.all = false; $("eSearch").value = ""; $("eAmount").value = ""; $("eNote").value = "";
   show(9); cashMsg(null); renderEditor();
 }
 function renderEditor() {
   $("eHead").textContent = (S.cash.replace ? "Изменить расходы за " : "Новый расход за ") + dmy(S.cash.eIso2);
   datePick($("eDays2"), S.cash.eIso2, expMin(), v => { S.cash.eIso2 = v; renderEditor(); });
   const q = $("eSearch").value.trim().toLowerCase();
-  const list = S.items.filter(it => !q || (it.n + " " + it.d).toLowerCase().includes(q)).slice(0, q ? 30 : 9);
+  const top = S.items.filter(it => it.t), rest = S.items.length - top.length;
+  const list = q ? S.items.filter(it => (it.n + " " + it.d).toLowerCase().includes(q))
+                 : (S.cash.all || !top.length ? S.items : top);
   const box = $("eItems"); box.innerHTML = "";
+  const note = t => { const d = document.createElement("div"); d.className = "hint"; d.style.gridColumn = "1 / -1"; d.textContent = t; box.appendChild(d); };
+  if (!S.items.length) note("❗ Статьи не загрузились. Закройте и откройте приложение через минуту; не помогло — напишите Даниилу.");
+  else if (q && !list.length) note(`Не нашёл «${q}». Попробуйте другое слово или выберите «Прочие затраты» и поясните в комментарии.`);
   list.forEach(it => {
     const d = document.createElement("div"); d.className = "item" + (S.cash.pick && S.cash.pick.n === it.n ? " on" : "");
     d.innerHTML = `<b></b><small></small>`; d.querySelector("b").textContent = `${it.e} ${it.n.split(" (")[0]}`;
     d.querySelector("small").textContent = it.d || "";
-    d.onclick = () => { S.cash.pick = it; $("eNote").placeholder = "комментарий, напр. " + (it.x || "").replace(/^\S+\s*/, ""); renderEditor(); $("eAmount").focus(); };
+    d.onclick = () => { S.cash.pick = it; $("eNote").placeholder = "комментарий, напр. " + (it.x || "").replace(/^\S+\s*/, ""); renderEditor();
+                        $("ePick").scrollIntoView({block: "center", behavior: "smooth"}); $("eAmount").focus(); };
     box.appendChild(d);
   });
+  if (!q && top.length && rest > 0) {
+    const m = document.createElement("div"); m.className = "item more";
+    m.textContent = S.cash.all ? "▲ Только частые статьи" : `📂 Другие статьи МойСклада (${rest})`;
+    m.onclick = () => { S.cash.all = !S.cash.all; renderEditor(); }; box.appendChild(m);
+  }
+  if (S.cash.pick) $("ePickT").textContent = `2️⃣ ${S.cash.pick.e} ${S.cash.pick.n.split(" (")[0]}: сумма и комментарий`;
   $("ePick").classList.toggle("hidden", !S.cash.pick);
   const bb = $("eBasket"); bb.innerHTML = "";
   S.cash.basket.forEach((l, i) => {
