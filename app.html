@@ -64,6 +64,7 @@
   #flash { position: fixed; inset: 0; background: rgba(40,200,90,.3); pointer-events: none; opacity: 0; transition: opacity .25s; z-index: 9; }
   .tabs { display: flex; gap: 6px; margin-bottom: 8px; }
   .tabs button { flex: 1; padding: 9px; font-size: 15px; }
+  header .tabs button { padding: 8px 4px; font-size: 14px; }
   .tabs button.on { background: var(--btn); color: var(--btnfg); font-weight: 600; }
   .daynav { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 0; }
   .daynav b { font-size: 17px; }
@@ -123,7 +124,7 @@
 </style>
 </head>
 <body>
-<header><div class="tabs"><button id="tabNew" class="on">🛒 Новый заказ</button><button id="tabOrders">📋 Заказы</button><button id="tabCash">📊 Отчёт ДДС</button></div><div class="steps" id="steps"><span id="st1">1 Покупатель</span><span id="st2">2 Устройства</span><span id="st3">3 Цены</span><span id="st4">4 Проверка</span></div></header>
+<header><div class="tabs"><button id="tabNew" class="on">🛒 Новый заказ</button><button id="tabOrders">📋 Заказы</button><button id="tabSup">📦 Приёмка</button><button id="tabCash">📊 Отчёт ДДС</button></div><div class="steps" id="steps"><span id="st1">1 Покупатель</span><span id="st2">2 Устройства</span><span id="st3">3 Цены</span><span id="st4">4 Проверка</span></div></header>
 
 <section id="s0" class="big"><div class="spin"></div><div id="s0t">Загружаю склад…</div></section>
 
@@ -238,6 +239,59 @@
   </div>
 </section>
 
+<section id="s10" class="hidden">
+  <div class="p">
+    <div class="tabs" style="margin-top:10px"><button id="pNewT" class="on">Новая приёмка</button><button id="pFixT">Исправить</button></div>
+    <div id="pNewBox">
+      <div class="steps" id="pSteps" style="margin:6px 0"><span>1 Поставщик</span><span>2 Сканер</span><span>3 Цены</span><span>4 Проверка</span></div>
+      <div id="pTarget" class="card hidden" style="background:rgba(255,170,0,.16)"></div>
+      <div id="pS1">
+        <div class="step">У кого купили?</div>
+        <input id="pAgent" autocomplete="off" placeholder="@ник, имя или телефон поставщика">
+        <div class="sugg" id="pSugg"></div>
+        <div class="step">Дата приёмки</div>
+        <div id="pDays"></div>
+        <button class="main bigact" id="pNext1">Далее → сканер</button>
+      </div>
+      <div id="pS2" class="hidden">
+        <div id="pCamSlot" style="margin:0 -14px"></div>
+        <div id="pMsg" class="card" style="margin-top:8px">Отсканируйте штрихкод этикетки товара (58×40).</div>
+        <div id="pAsk"></div>
+        <div class="row"><input id="pManual" autocomplete="off" placeholder="или впишите штрихкод / IMEI"><button id="pAddm">Добавить</button></div>
+        <button class="link" id="pOther">🔄 Другая модель — отсканировать её штрихкод</button>
+        <div id="pList"></div>
+        <button class="main bigact" id="pNext2" disabled>Далее → цены</button>
+        <button class="link" id="pBack2">← Назад</button>
+      </div>
+      <div id="pS3" class="hidden">
+        <div class="hint">Цена закупки за 1 штуку по каждой модели. Можно «115к».</div>
+        <div id="pPrices"></div>
+        <button class="main bigact" id="pNext3" disabled>Далее → проверка</button>
+        <button class="link" id="pBack3">← Назад к сканеру</button>
+      </div>
+      <div id="pS4" class="hidden">
+        <div id="pSum"></div>
+        <div class="step">Оплата поставщику</div>
+        <div class="iopt" id="pPay"></div>
+        <div id="pPayHint" class="hint"></div>
+        <div id="pErr" class="card hidden" style="background:rgba(221,51,51,.13);white-space:pre-line"></div>
+        <button class="main bigact" id="pGo" disabled>✅ Провести приёмку</button>
+        <button class="link" id="pBack4">← Назад к ценам</button>
+      </div>
+      <div id="pRes" class="hidden">
+        <div id="pResT" class="card" style="white-space:pre-line"></div>
+        <button class="main bigact" id="pAgain">📦 Новая приёмка</button>
+      </div>
+    </div>
+    <div id="pFixBox" class="hidden">
+      <div class="step">Приёмки за день</div>
+      <div id="pFixDays"></div>
+      <div id="pFixMsg" class="card hidden" style="white-space:pre-line;margin-top:8px"></div>
+      <div id="pFixList" style="margin-top:8px"></div>
+    </div>
+  </div>
+</section>
+
 <div id="busy" class="hidden"><div><div class="spin"></div><div id="busyT">Выполняю…</div></div></div>
 
 <div class="foot" id="foot"><button class="back hidden" id="back">←</button><button class="main" id="next" disabled>Далее</button></div>
@@ -303,15 +357,17 @@ function groups() {
 // ── экраны ──
 function show(step) {
   S.step = step;
-  for (let i = 0; i <= 9; i++) $("s" + i).classList.toggle("hidden", i !== step);
+  for (let i = 0; i <= 10; i++) $("s" + i).classList.toggle("hidden", i !== step);
   for (let i = 1; i <= 4; i++) { $("st" + i).className = i === step ? "on" : (i < step ? "done" : ""); }
   $("steps").classList.toggle("hidden", step >= 6);
   $("tabNew").className = step < 6 ? "on" : ""; $("tabOrders").className = (step === 6 || step === 7) ? "on" : "";
-  $("tabCash").className = step >= 8 ? "on" : "";
+  $("tabCash").className = step === 8 || step === 9 ? "on" : ""; $("tabSup").className = step === 10 ? "on" : "";
   $("foot").classList.toggle("hidden", step === 0 || step >= 6);
   if (step === 6) renderOrders();
   $("back").classList.toggle("hidden", !(step >= 2 && step <= 4));
-  if (step === 2) startCam(); else stopCam();
+  if (step === 2) { $("s2").insertBefore($("cam"), $("s2").firstChild); startCam(); }
+  else if (step === 10 && typeof supScanning === "function" && supScanning()) { $("pCamSlot").appendChild($("cam")); startCam(); }
+  else stopCam();
   render();
   window.scrollTo(0, 0);
 }
@@ -471,7 +527,7 @@ $("manual").onkeydown = e => { if (e.key === "Enter") $("addm").onclick(); };
 // ── камера (ZXing-C++ wasm, как в сканере) ──
 const video = $("video"), aim = $("aim"), tools = $("tools");
 const AIM_H = 0.30;
-let track = null, reader = null, busy = false, camOn = false, ticking = false;
+let track = null, reader = null, busy = false, camOn = false, ticking = false, fmOk = true;   // fmOk: список форматов принят
 function placeAim() {
   const vw = video.videoWidth, vh = video.videoHeight, ew = video.clientWidth, eh = video.clientHeight;
   if (!vw || !vh) return;
@@ -506,9 +562,11 @@ async function tick() {
       const w = Math.round(vw * 0.95), h = Math.round(vh * AIM_H), x = Math.round((vw - w) / 2), y = Math.round((vh - h) / 2);
       canvas.width = w; canvas.height = h;
       c2.drawImage(video, x, y, w, h, 0, 0, w, h);
-      const res = await reader(c2.getImageData(0, 0, w, h), {formats: ["Code128", "Code39", "Code93", "DataMatrix", "QRCode"], tryHarder: true, maxNumberOfSymbols: 4});
-      for (const r of res || []) if (r.text && (r.isValid === undefined || r.isValid)) addCode(r.text, false);
-    } catch (e) {}
+      const img = c2.getImageData(0, 0, w, h), opt = {tryHarder: true, maxNumberOfSymbols: 4};
+      if (fmOk) opt.formats = ["Code128", "Code39", "Code93", "DataMatrix", "QRCode", "EAN-13", "EAN-8", "UPC-A"];
+      const res = await reader(img, opt);
+      for (const r of res || []) if (r.text && (r.isValid === undefined || r.isValid)) (S.step === 10 ? supCode(r.text) : addCode(r.text, false));
+    } catch (e) { fmOk = false; }
     busy = false;
   }
   setTimeout(tick, 120);
@@ -1157,6 +1215,266 @@ $("rSend").onclick = () => {
   if (mism.length) ask(`⚠️ Не сходится с МойСкладом: ${mism.join("; ")}. Вы уверены, что у вас так?`, () => ask(q, go));
   else ask(q, go);
 };
+
+// ── 📦 Приёмка (01.01.27): поставщик → штрихкод этикетки → IMEI1 (PS5 — серийный) → цены → провести ──
+// Партия = номер приёмки (бот создаёт серию у каждого товара). Проводят все; платёж поставщику — по выбору.
+// Исправлять: автор — в день проведения и на следующий, Даниил — всегда. Черновик хранится на телефоне.
+const SUP_KEY = "sup_draft_v1";
+S.sup = {stage: 1, agent: "", day: mskDay(0), lines: [], cur: null, ask: null, pay: null, cid: "", target: null,
+         bc: {}, busy: false, lastRaw: "", lastAt: 0, open: {}, fix: false, fixDay: mskDay(0), fixList: null};
+try { Object.assign(S.sup.bc, JSON.parse(localStorage.getItem("sup_bc_v1") || "{}")); } catch (e) {}
+function supSave() {
+  try { localStorage.setItem(SUP_KEY, JSON.stringify({agent: S.sup.agent, day: S.sup.day, lines: S.sup.lines, stage: S.sup.stage,
+    cid: S.sup.cid, cur: S.sup.cur, target: S.sup.target, at: Date.now()})); } catch (e) {}
+}
+function supLoad() {
+  try { const d = JSON.parse(localStorage.getItem(SUP_KEY) || "null");
+    if (d && Date.now() - d.at < 3 * 86400000) Object.assign(S.sup, {agent: d.agent || "", day: d.day || mskDay(0), lines: d.lines || [],
+      stage: d.stage || 1, cid: d.cid || "", cur: d.cur || null, target: d.target || null}); } catch (e) {}
+}
+function supClear() { try { localStorage.removeItem(SUP_KEY); } catch (e) {}
+  Object.assign(S.sup, {stage: 1, agent: "", day: mskDay(0), lines: [], cur: null, ask: null, pay: null, cid: "", target: null}); }
+const supScanning = () => S.step === 10 && !S.sup.fix && S.sup.stage === 2;
+const supCount = () => S.sup.lines.reduce((s, l) => s + l.imeis.length, 0);
+const supShort = n => shortName(n).replace(/^iPhone\s+/i, "");
+function supSay(t, cls) { const m = $("pMsg"); m.textContent = t; m.style.background = cls === "bad" ? "rgba(221,51,51,.13)" : cls === "ok" ? "rgba(31,157,85,.15)" : ""; }
+function supCam() {
+  if (supScanning()) { $("pCamSlot").appendChild($("cam")); startCam(); } else if (S.step === 10) stopCam();
+}
+function openSup() { show(10); supLoad(); supRender(); }
+function supStage(n) { S.sup.stage = n; supSave(); supRender(); window.scrollTo(0, 0); }
+function supRender() {
+  $("pNewT").className = S.sup.fix ? "" : "on"; $("pFixT").className = S.sup.fix ? "on" : "";
+  $("pNewBox").classList.toggle("hidden", S.sup.fix); $("pFixBox").classList.toggle("hidden", !S.sup.fix);
+  if (S.sup.fix) { stopCam(); return supFixRender(); }
+  const st = S.sup.stage;
+  [...$("pSteps").children].forEach((sp, i) => sp.className = i + 1 === st ? "on" : (i + 1 < st ? "done" : ""));
+  ["pS1", "pS2", "pS3", "pS4", "pRes"].forEach((id, i) => $(id).classList.toggle("hidden", id === "pRes" ? st !== 5 : i + 1 !== st));
+  $("pSteps").classList.toggle("hidden", st === 5);
+  const tg_ = $("pTarget"), T = S.sup.target;
+  tg_.classList.toggle("hidden", !T); tg_.innerHTML = "";
+  if (T) { const t = document.createElement("div"); t.textContent = `Досканируете IMEI в приёмку № ${T.num} (${T.agent}). Новые модели — с ценой.`;
+    const x = document.createElement("button"); x.className = "link"; x.textContent = "✖ Отменить досканирование";
+    x.onclick = () => { supClear(); supSave(); supRender(); }; tg_.append(t, x); }
+  if (st === 1) {
+    $("pAgent").value = S.sup.agent;
+    const q = S.sup.agent.trim().toLowerCase(), box = $("pSugg"); box.innerHTML = "";
+    (q ? S.agents.filter(a => a.toLowerCase().includes(q) && a.toLowerCase() !== q) : S.agents).slice(0, 8).forEach(a => {
+      const b = document.createElement("button"); b.textContent = a; b.onclick = () => { S.sup.agent = a; supSave(); supRender(); }; box.appendChild(b); });
+    datePick($("pDays"), S.sup.day, expMin(), v => { S.sup.day = v; supSave(); supRender(); });
+    $("pNext1").disabled = !S.sup.agent.trim();
+  }
+  if (st === 2) supRenderScan();
+  if (st === 3) supRenderPrices();
+  if (st === 4) supRenderCheck();
+  supCam();
+}
+function supRenderScan() {
+  const ask = $("pAsk"); ask.innerHTML = "";
+  if (S.sup.ask) {
+    const c = document.createElement("div"); c.className = "card";
+    c.innerHTML = `<div class="hint" style="margin:0"></div><b style="display:block;margin:4px 0;font-size:16px"></b><div class="row"><button class="main">✅ Да, это он</button><button>❌ Нет</button></div>`;
+    c.querySelector(".hint").textContent = "Штрихкод " + S.sup.ask.barcode; c.querySelector("b").textContent = S.sup.ask.name;
+    const [y, n] = c.querySelectorAll("button");
+    y.onclick = () => { const p = S.sup.ask; S.sup.ask = null; S.sup.cur = p;
+      if (!S.sup.lines.some(l => l.product === p.product)) S.sup.lines.push({product: p.product, name: p.name, imeis: [], price: ""});
+      supSay(`Сейчас: ${supShort(p.name)}. Сканируйте IMEI1 (IMEI2 закройте пальцем), у PS5 — серийный номер.`, "ok"); supSave(); supRender(); };
+    n.onclick = () => { S.sup.ask = null; supSay("Отсканируйте штрихкод этикетки ещё раз."); supRender(); };
+    ask.appendChild(c);
+  }
+  $("pOther").classList.toggle("hidden", !S.sup.cur);
+  const box = $("pList"); box.innerHTML = "";
+  S.sup.lines.forEach(l => {
+    const cur = S.sup.cur && S.sup.cur.product === l.product, open = cur || S.sup.open[l.product];
+    const c = document.createElement("div"); c.className = "line"; if (cur) c.style.outline = "2px solid var(--btn)";
+    const h = document.createElement("div"); h.className = "hd"; h.innerHTML = `<b></b><span class="pr"></span>`;
+    h.querySelector("b").textContent = supShort(l.name) + (cur ? " · сейчас" : ""); h.querySelector(".pr").textContent = l.imeis.length + " шт";
+    h.onclick = () => { if (!cur) { S.sup.open[l.product] = !S.sup.open[l.product]; supRender(); } };
+    c.appendChild(h);
+    if (open) l.imeis.slice().reverse().forEach(i => {
+      const r = document.createElement("div"); r.className = "unit"; r.innerHTML = `<span class="code"></span>`; r.querySelector(".code").textContent = i;
+      const x = document.createElement("button"); x.className = "x"; x.textContent = "✕";
+      x.onclick = () => { l.imeis = l.imeis.filter(y => y !== i); supSay(`Убрал ${i}.`); supSave(); supRender(); };
+      r.appendChild(x); c.appendChild(r); });
+    else { const m = document.createElement("div"); m.className = "hint"; m.style.margin = "4px 0 0"; m.textContent = "▸ показать IMEI"; c.appendChild(m); }
+    if (!cur) { const b = document.createElement("button"); b.className = "link"; b.textContent = "Сканировать в эту модель";
+      b.onclick = () => { S.sup.cur = {product: l.product, name: l.name}; supSay(`Сейчас: ${supShort(l.name)}. Сканируйте IMEI1.`, "ok"); supSave(); supRender(); };
+      c.appendChild(b); }
+    box.appendChild(c);
+  });
+  const n = supCount();
+  $("pNext2").disabled = !n;
+  $("pNext2").textContent = n ? (S.sup.target ? `Далее (${n} шт.)` : `Далее → цены (${n} шт.)`) : "Отсканируйте устройства";
+}
+async function supBarcode(code) {
+  if (S.sup.bc[code]) return supAsk(S.sup.bc[code]);
+  S.sup.busy = true; supSay(`Ищу товар по штрихкоду ${code}…`);
+  const r = await runJob("exp", {sup_bc: code}, "", true);
+  S.sup.busy = false;
+  if (!r || !r.ok) { beep(false); return supSay((r && r.text) || "Не нашёл товар", "bad"); }
+  S.sup.bc[code] = {product: r.product, name: r.name, barcode: code};
+  try { localStorage.setItem("sup_bc_v1", JSON.stringify(S.sup.bc)); } catch (e) {}
+  supAsk(S.sup.bc[code]);
+}
+function supAsk(p) { beep(true); S.sup.ask = p; supSay("Проверьте модель и нажмите «Да».", "ok"); supRender(); }
+function supCode(raw, manual) {
+  if (!supScanning() || S.sup.busy || S.sup.ask) return;
+  const now = Date.now();
+  if (!manual && raw === S.sup.lastRaw && now - S.sup.lastAt < 1500) return;
+  S.sup.lastRaw = raw; S.sup.lastAt = now;
+  const t = String(raw).trim(), dig = t.replace(/\D/g, ""), isBc = /^\d{8,14}$/.test(t);
+  if (!S.sup.cur) {
+    if (isBc) return supBarcode(dig);
+    if (manual || classify(t)) supSay("Сначала отсканируйте штрихкод этикетки товара (58×40) — потом IMEI.", "bad");
+    return;
+  }
+  const c = manual ? (isBc ? null : t.replace(/[^A-Za-z0-9]/g, "").toUpperCase()) : classify(t);
+  if (!c) { if (isBc && (manual || S.sup.bc[dig])) return supBarcode(dig); return; }
+  if (S.sup.lines.some(l => l.imeis.includes(c))) { beep(false); return supSay(`${c} уже в списке.`, "bad"); }
+  if (S.stock.has(c)) { beep(false); return supSay(`❌ ${c} уже на складе (${supShort(S.stock.get(c))}) — второй раз не принимаю.`, "bad"); }
+  const l = S.sup.lines.find(x => x.product === S.sup.cur.product);
+  l.imeis.push(c); beep(true); supSave();
+  supSay(`✅ ${supShort(l.name)}: ${l.imeis.length} шт. Следующий IMEI.`, "ok"); supRender();
+}
+function supRenderPrices() {
+  const box = $("pPrices"); box.innerHTML = "";
+  const have = S.sup.target ? new Set(S.sup.target.products) : new Set();
+  S.sup.lines.filter(l => l.imeis.length && !have.has(l.product)).forEach(l => {
+    const g = document.createElement("div"); g.className = "grp";
+    g.innerHTML = `<div class="t"></div><input inputmode="decimal" placeholder="цена за 1 шт., напр. 115300">`;
+    g.querySelector(".t").textContent = `${supShort(l.name)} — ${l.imeis.length} шт.`;
+    const i = g.querySelector("input"); i.value = l.price || "";
+    i.oninput = () => { l.price = i.value; supSave(); supPricesOk(); };
+    box.appendChild(g);
+  });
+  supPricesOk();
+}
+function supPricesOk() {
+  const have = S.sup.target ? new Set(S.sup.target.products) : new Set();
+  const need = S.sup.lines.filter(l => l.imeis.length && !have.has(l.product)), bad = need.filter(l => !priceOk(parsePrice(l.price))).length;
+  $("pNext3").disabled = bad > 0;
+  $("pNext3").textContent = bad ? `Впишите цены (${bad} без цены)` : (S.sup.target ? "➕ Добавить в приёмку" : "Далее → проверка");
+  return !bad;
+}
+function supRenderCheck() {
+  const box = $("pSum"); box.innerHTML = "";
+  const L = S.sup.lines.filter(l => l.imeis.length);
+  const h = document.createElement("div"); h.className = "card";
+  h.textContent = `Поставщик: ${S.sup.agent.trim()} · ${dmy(S.sup.day)}`; box.appendChild(h);
+  let tot = 0, n = 0;
+  L.forEach(l => { const p = parsePrice(l.price), s = p * l.imeis.length; tot += s; n += l.imeis.length;
+    const r = document.createElement("div"); r.className = "irow"; const a = document.createElement("span"), b = document.createElement("b");
+    a.textContent = `${supShort(l.name)} · ${l.imeis.length} шт × ${fmt(p)}`; b.textContent = fmt(s) + " ₽"; r.append(a, b); box.appendChild(r); });
+  const t = document.createElement("div"); t.className = "tot"; t.textContent = `Итого: ${n} шт на ${fmt(tot)} ₽`; box.appendChild(t);
+  const pp = $("pPay"); pp.innerHTML = "";
+  [[false, "Уже оплачено — без платежа"], [true, `Создать платёж на ${fmt(tot)} ₽`]].forEach(([v, txt]) => {
+    const b = document.createElement("button"); b.textContent = txt; b.className = S.sup.pay === v ? "on" : "";
+    b.onclick = () => { S.sup.pay = v; supRender(); }; pp.appendChild(b); });
+  $("pPayHint").textContent = S.sup.pay === null ? "Выберите вариант — без выбора провести нельзя."
+    : S.sup.pay ? "Исходящий на всю сумму, привязан к приёмке, статья «Закупка товаров», «Оплата по накладной № …»." : "В МойСкладе будет только приёмка.";
+  $("pGo").disabled = S.sup.pay === null;
+  S.sup.total = tot;
+}
+$("pAgent").oninput = e => { S.sup.agent = e.target.value; supSave(); $("pNext1").disabled = !S.sup.agent.trim();
+  const q = S.sup.agent.trim().toLowerCase(), box = $("pSugg"); box.innerHTML = "";
+  (q ? S.agents.filter(a => a.toLowerCase().includes(q) && a.toLowerCase() !== q) : S.agents).slice(0, 8).forEach(a => {
+    const b = document.createElement("button"); b.textContent = a; b.onclick = () => { S.sup.agent = a; supSave(); supRender(); }; box.appendChild(b); }); };
+$("pNext1").onclick = () => { if (!S.sup.cid) S.sup.cid = Date.now().toString(36) + Math.random().toString(36).slice(2, 8); supStage(2); };
+$("pAddm").onclick = () => { const v = $("pManual").value.trim(); if (v) { supCode(v, true); $("pManual").value = ""; } };
+$("pManual").onkeydown = e => { if (e.key === "Enter") $("pAddm").onclick(); };
+$("pOther").onclick = () => { S.sup.cur = null; supSay("Отсканируйте штрихкод этикетки другой модели."); supSave(); supRender(); };
+$("pBack2").onclick = () => supStage(S.sup.target ? 2 : 1);
+$("pNext2").onclick = () => {
+  if (!S.sup.target) return supStage(3);
+  const have = new Set(S.sup.target.products);
+  if (S.sup.lines.some(l => l.imeis.length && !have.has(l.product))) return supStage(3);
+  supAddGo();
+};
+$("pBack3").onclick = () => supStage(2);
+$("pNext3").onclick = () => { if (!supPricesOk()) return; if (S.sup.target) return supAddGo(); supStage(4); };
+$("pBack4").onclick = () => supStage(3);
+$("pGo").onclick = () => {
+  const L = S.sup.lines.filter(l => l.imeis.length);
+  ask(`Провести приёмку: ${S.sup.agent.trim()}, ${supCount()} шт на ${fmt(S.sup.total)} ₽, датой ${dmy(S.sup.day)}` + (S.sup.pay ? `, с платежом на ${fmt(S.sup.total)} ₽?` : ", без платежа?"), async () => {
+    const r = await runJob("exp", {sup_create: {agent: S.sup.agent.trim(), day: S.sup.day, pay: S.sup.pay, cid: S.sup.cid,
+      lines: L.map(l => ({product: l.product, name: l.name, price: parsePrice(l.price), imeis: l.imeis}))}}, "Провожу приёмку в МойСклад…");
+    if (r.ok) { supClear(); supSave(); S.sup.stage = 5; $("pResT").textContent = r.text; supRender(); }
+    else { $("pErr").textContent = r.text || "Ошибка"; $("pErr").classList.remove("hidden"); }
+  });
+};
+async function supAddGo() {
+  const T = S.sup.target, L = S.sup.lines.filter(l => l.imeis.length);
+  ask(`Добавить в приёмку № ${T.num}: ${supCount()} шт?`, async () => {
+    const out = [];
+    for (const l of L) {
+      const r = await runJob("exp", {sup_add: {num: T.num, product: l.product, name: l.name, price: parsePrice(l.price) || 0, imeis: l.imeis}}, "Добавляю в приёмку…");
+      out.push(r.text || ""); if (!r.ok) break;
+    }
+    supClear(); supSave(); S.sup.fix = true; S.sup.fixList = null; supRender(); supFixMsg({ok: !out.some(t => t.startsWith("❗")), text: out.join("\n\n")});
+  });
+}
+$("pAgain").onclick = () => { supClear(); supSave(); supRender(); };
+$("pNewT").onclick = () => { S.sup.fix = false; supRender(); };
+$("pFixT").onclick = () => { S.sup.fix = true; S.sup.fixList = null; supRender(); };
+$("tabSup").onclick = () => { loadData().then(() => openSup()); };
+function supFixMsg(r) { const m = $("pFixMsg"); m.classList.toggle("hidden", !r); if (!r) return;
+  m.textContent = r.text || ""; m.style.background = r.ok ? "rgba(31,157,85,.15)" : "rgba(221,51,51,.13)"; }
+const supCanEdit = x => S.me === S.owner || (x.uid === S.me && (x.cday || x.day) >= mskDay(1));
+async function supFixRender() {
+  datePick($("pFixDays"), S.sup.fixDay, mskDay(30), v => { S.sup.fixDay = v; S.sup.fixList = null; supFixMsg(null); supFixRender(); });
+  const box = $("pFixList"), day = S.sup.fixDay;
+  if (!S.sup.fixList || S.sup.fixList.day !== day) {
+    box.innerHTML = ""; const w = document.createElement("div"); w.className = "hint"; w.textContent = `загружаю приёмки за ${dmy(day)}…`; box.appendChild(w);
+    const r = await runJob("exp", {sup_day: day}, "", true);
+    if (S.sup.fixDay !== day) return;
+    if (!r || !r.ok) { box.textContent = "Не загрузилось: " + ((r && r.text) || ""); return; }
+    S.sup.fixList = {day, list: r.list || []};
+  }
+  box.innerHTML = "";
+  const L = S.sup.fixList.list;
+  if (!L.length) { const h = document.createElement("div"); h.className = "hint"; h.textContent = `За ${dmy(day)} приёмок из приложения нет.`; box.appendChild(h); return; }
+  const act = async (payload, busyT) => { const r = await runJob("exp", payload, busyT); S.sup.fixList = null; supFixRender(); supFixMsg(r); window.scrollTo(0, 0); };
+  L.forEach(x => {
+    const ed = supCanEdit(x), n = x.lines.reduce((s, l) => s + l.imeis.length, 0);
+    const c = document.createElement("div"); c.className = "line";
+    const h = document.createElement("div"); h.className = "hd"; h.innerHTML = `<div></div><div class="pr"></div>`;
+    h.firstChild.textContent = `№ ${x.num} · ${x.agent} · ${x.who || ""} · ${x.pay ? "платёж № " + x.pay : "без платежа"}`;
+    h.lastChild.textContent = `${n} шт · ${fmt(x.total)} ₽`; c.appendChild(h);
+    x.lines.forEach(l => {
+      const t = document.createElement("div"); t.className = "hint"; t.style.margin = "8px 0 2px";
+      t.textContent = `${supShort(l.name)} — ${l.imeis.length} шт × ${fmt(l.price)}`; c.appendChild(t);
+      if (ed) { const pb = document.createElement("button"); pb.className = "link"; pb.textContent = "✏️ цена";
+        pb.onclick = () => { if (c.querySelector(".edit")) return;
+          const e = document.createElement("div"); e.className = "edit"; e.innerHTML = `<input inputmode="decimal" placeholder="новая цена за шт."><button class="main">Сохранить</button><button>✕</button>`;
+          const [inp] = e.querySelectorAll("input"), [bs, bx] = e.querySelectorAll("button");
+          bx.onclick = () => e.remove();
+          bs.onclick = () => { const p = parsePrice(inp.value); if (!priceOk(p)) return inp.focus();
+            ask(`Цена ${supShort(l.name)}: ${fmt(l.price)} → ${fmt(p)} ₽ за шт?` + (x.pay ? " Платёж поставщику изменится." : ""), () => act({sup_price: {num: x.num, product: l.product, price: p}}, "Меняю цену…")); };
+          t.after(e); inp.focus(); };
+        c.appendChild(pb); }
+      l.imeis.forEach(o => {
+        const r = document.createElement("div"); r.className = "unit"; r.innerHTML = `<span class="code"></span>`; r.querySelector(".code").textContent = o.i;
+        if (o.sold) { const s = document.createElement("span"); s.className = "hint"; s.style.margin = "0"; s.textContent = `продан № ${o.sold}`; r.appendChild(s); }
+        else if (ed) { const b = document.createElement("button"); b.className = "x"; b.textContent = "✕";
+          b.onclick = () => ask(`Убрать ${o.i} из приёмки № ${x.num}?`, () => act({sup_rm: {num: x.num, imei: o.i}}, "Убираю IMEI…")); r.appendChild(b); }
+        c.appendChild(r); });
+    });
+    if (ed) {
+      const a = document.createElement("div"); a.className = "acts";
+      const b1 = document.createElement("button"); b1.textContent = "➕ Досканировать";
+      b1.onclick = () => { supClear(); S.sup.target = {num: x.num, agent: x.agent, products: x.lines.map(l => l.product)};
+        S.sup.agent = x.agent; S.sup.fix = false; S.sup.stage = 2; supSave(); supRender(); };
+      a.appendChild(b1);
+      if (!x.pay) { const b2 = document.createElement("button"); b2.textContent = "💸 Создать платёж";
+        b2.onclick = () => ask(`Создать платёж поставщику ${x.agent} на ${fmt(x.total)} ₽ по приёмке № ${x.num}?`, () => act({sup_pay: {num: x.num}}, "Создаю платёж…")); a.appendChild(b2); }
+      const b3 = document.createElement("button"); b3.className = "danger"; b3.textContent = "🗑 Удалить приёмку";
+      b3.onclick = () => ask(`Удалить приёмку № ${x.num} (${x.agent}, ${n} шт)?` + (x.pay ? " Платёж поставщику тоже удалится." : ""), () => act({sup_del: {num: x.num}}, "Удаляю приёмку…"));
+      a.appendChild(b3); c.appendChild(a);
+    } else { const h2 = document.createElement("div"); h2.className = "hint"; h2.style.margin = "6px 0 0";
+      h2.textContent = "Исправить может автор в день проведения и на следующий, позже — Даниил."; c.appendChild(h2); }
+    box.appendChild(c);
+  });
+}
 
 // ── загрузка ──
 async function loadData() {
