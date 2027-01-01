@@ -1452,7 +1452,11 @@ $("pGo").onclick = () => {
   ask(`Провести приёмку: ${S.sup.agent.trim()}, ${supCount()} шт на ${fmt(S.sup.total)} ₽, датой ${dmy(S.sup.day)}` + (S.sup.pay ? `, с платежом на ${fmt(S.sup.total)} ₽?` : ", без платежа?"), async () => {
     const r = await runJob("exp", {sup_create: {agent: S.sup.agent.trim(), day: S.sup.day, pay: !!S.sup.pay, cid: S.sup.cid,
       lines: L.map(l => ({product: l.product, name: l.name, price: parsePrice(l.price), imeis: l.imeis}))}}, "Провожу приёмку в МойСклад…");
-    if (r.ok) { const day = S.sup.day; supClear(); supSave(); S.sup.stage = 5; const t = $("pResT"); t.textContent = r.text;
+    if (r.ok) { const day = S.sup.day, warn = String(r.text || "").split("
+").filter(x => x.startsWith("❗")).join("
+"); supClear(); supSave(); S.sup.stage = 5; const t = $("pResT"); t.textContent = [String(r.text || "").split("
+")[0].replace(/(\d)[ \u00a0](?=\d{3}(?!\d))/g, "$1."), warn].filter(Boolean).join("
+");   // только первая строка, без списка моделей (Даниил 01.01.27)
       if (r.num) { const o = document.createElement("div"); o.style.cssText = "margin-top:8px;color:var(--btn);font-weight:600"; o.textContent = "Открыть приёмку  ›"; t.appendChild(o);
         t.onclick = () => supOpen(r.num, day); } supRender(); }
     else supBad(r);
