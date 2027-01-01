@@ -100,6 +100,20 @@
   .item.on small { color: var(--btnfg); }
   .item.more { grid-column: 1 / -1; text-align: center; color: var(--btn); font-weight: 600; }
   .step { font-weight: 600; margin: 12px 0 4px; }
+  .wk { margin-top: 8px; background: var(--card); border-radius: 12px; padding: 8px; }
+  .wkh { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 6px; font-weight: 600; }
+  .wkh button { padding: 6px 14px; background: var(--bg); }
+  .wkd { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+  .wkd button { padding: 6px 0; font-size: 16px; display: flex; flex-direction: column; align-items: center; background: var(--bg); }
+  .wkd button small { font-size: 11px; color: var(--hint); }
+  .wkd button.today { outline: 1px solid var(--btn); }
+  .wkd button.on { background: var(--btn); color: var(--btnfg); font-weight: 600; }
+  .wkd button.on small { color: var(--btnfg); }
+  .iopt { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+  .iopt button { font-size: 16px; padding: 12px 4px; background: var(--bg); }
+  .iopt button.on { background: var(--btn); color: var(--btnfg); font-weight: 600; }
+  .irow { display: flex; justify-content: space-between; gap: 8px; padding: 8px 0; border-top: 1px solid var(--card); font-size: 14px; color: var(--fg); }
+  .irow b { white-space: nowrap; }
   .frow { background: var(--card); border-radius: 12px; padding: 8px 10px; margin-bottom: 8px; }
   .frow label { font-size: 13px; color: var(--hint); display: block; margin-bottom: 4px; }
   .frow .hintms { font-size: 12px; color: var(--hint); margin-top: 4px; }
@@ -109,7 +123,7 @@
 </style>
 </head>
 <body>
-<header><div class="tabs"><button id="tabNew" class="on">🛒 Новый заказ</button><button id="tabOrders">📋 Заказы</button><button id="tabCash">🧾 Касса</button></div><div class="steps" id="steps"><span id="st1">1 Покупатель</span><span id="st2">2 Устройства</span><span id="st3">3 Цены</span><span id="st4">4 Проверка</span></div></header>
+<header><div class="tabs"><button id="tabNew" class="on">🛒 Новый заказ</button><button id="tabOrders">📋 Заказы</button><button id="tabCash">📊 Отчёт ДДС</button></div><div class="steps" id="steps"><span id="st1">1 Покупатель</span><span id="st2">2 Устройства</span><span id="st3">3 Цены</span><span id="st4">4 Проверка</span></div></header>
 
 <section id="s0" class="big"><div class="spin"></div><div id="s0t">Загружаю склад…</div></section>
 
@@ -174,9 +188,20 @@
 
 <section id="s8" class="hidden">
   <div class="p">
-    <div class="tabs" style="margin-top:10px"><button id="cExp" class="on">Расходы</button><button id="cRep">Вечерний отчёт</button></div>
+    <div class="tabs" style="margin-top:10px"><button id="cInc" class="hidden">Приход</button><button id="cExp" class="on">Расходы</button><button id="cRep">Вечерний отчёт</button></div>
+    <div id="cIncBox" class="hidden">
+      <div class="step">Что пришло</div>
+      <div class="chips" id="iTypes"></div>
+      <div class="step">Дата платежа</div>
+      <div id="iDays"></div>
+      <div id="iForm" style="margin-top:8px"></div>
+      <div id="iCheck" class="hint" style="font-size:14px"></div>
+      <button class="main bigact" id="iGo" disabled>📥 Провести приход</button>
+      <div class="step" style="margin-top:18px">Последние приходы</div>
+      <div id="iList" class="hint">загружаю…</div>
+    </div>
     <div id="cExpBox">
-      <div class="chips" id="eDays"></div>
+      <div id="eDays"></div>
       <div id="eList"></div>
       <button class="main bigact" id="eNew">➕ Новый расход</button>
     </div>
@@ -192,9 +217,9 @@
 
 <section id="s9" class="hidden">
   <div class="p">
-    <button class="link" id="eBack">← Касса</button>
+    <button class="link" id="eBack">← Назад</button>
     <h2 style="margin:4px 0" id="eHead">Новый расход</h2>
-    <div class="chips" id="eDays2"></div>
+    <div id="eDays2"></div>
     <div class="step">1️⃣ Статья расхода — нажмите нужную</div>
     <input id="eSearch" autocomplete="off" placeholder="🔎 или найдите: такси, бензин, коробки…">
     <div class="ilist" id="eItems"></div>
@@ -437,6 +462,7 @@ function addCode(raw, manual) {
 }
 $("addm").onclick = () => { const v = $("manual").value.trim(); if (v) { addCode(v, true); $("manual").value = ""; } };
 $("manual").onkeydown = e => { if (e.key === "Enter") $("addm").onclick(); };
+
 // ── камера (ZXing-C++ wasm, как в сканере) ──
 const video = $("video"), aim = $("aim"), tools = $("tools");
 const AIM_H = 0.30;
@@ -725,35 +751,48 @@ $("dNext").onclick = () => { if (S.dayOff > 0) { S.dayOff--; renderOrders(); } }
 $("oRefresh").onclick = () => { $("oRefresh").textContent = "⏳ Обновляю…"; loadData().then(() => { $("oRefresh").textContent = "🔄 Обновить"; renderOrders(); }); };
 $("oBack").onclick = () => show(6);
 $("toOrders").onclick = () => { S.dayOff = 0; show(6); if (S.lastNum) openOrder(S.lastNum); };
+
 // ── 🧾 Касса (01.01.27): расходы корзиной и вечерний отчёт-форма ──
 // Исправлять/отменять расходы — автор за сегодня и вчера, старше — Даниил. Отчёт: подсказки МойСклада,
 // расхождение — только с подтверждением; бот публикует «#отчет» в группе и правит его при исправлении.
-S.items = []; S.exp = []; S.reports = {}; S.cash = {sub: "exp", eIso: mskDay(0), rDay: 0, basket: [], pick: null, replace: null, eIso2: mskDay(0), hints: {}};
-// 📅 выбор даты: кнопка открывает календарь телефона + быстрые «сегодня/вчера» (01.01.27, просьба Даниила)
+S.items = []; S.exp = []; S.reports = {}; S.cash = {sub: "", eIso: mskDay(0), rDay: 0, basket: [], pick: null, replace: null, eIso2: mskDay(0), hints: {}};
+// 📅 выбор даты: кнопка → календарь по неделям (Пн–Вс, стрелки ◀ ▶), будущие дни закрыты (просьба Даниила 01.01.27)
 const dmy = iso => iso.split("-").reverse().join(".");
 function tgAlert(t) { try { if (tg && tg.showAlert) return tg.showAlert(t); } catch (e) {} alert(t); }
+const isoAdd = (iso, n) => { const d = new Date(iso + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const isoMonday = iso => isoAdd(iso, -((new Date(iso + "T00:00:00Z").getUTCDay() + 6) % 7));
+const MON = ["янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"];
+const dayMon = iso => `${+iso.slice(8)} ${MON[+iso.slice(5, 7) - 1]}`;
 function datePick(box, iso, min, cb) {
   const max = mskDay(0);
   box.innerHTML = "";
-  const lab = document.createElement("label");
-  lab.style.cssText = "position:relative;display:inline-block;padding:8px 14px;border-radius:10px;background:var(--btn);color:var(--btnfg);font-weight:600;font-size:15px;overflow:hidden";
-  lab.textContent = "📅 " + dmy(iso) + " ▾";
-  const inp = document.createElement("input"); inp.type = "date"; inp.value = iso; inp.max = max; if (min) inp.min = min;
-  inp.style.cssText = "position:absolute;inset:0;opacity:0;width:100%;height:100%;padding:0;margin:0;border:0;font-size:16px";
-  inp.onclick = () => { try { inp.showPicker(); } catch (e) {} };
-  inp.onchange = () => {
-    const v = inp.value;
-    if (!v) return;
-    if (v > max) { inp.value = iso; return tgAlert("Дата в будущем — так нельзя."); }
-    if (min && v < min) { inp.value = iso; return tgAlert(`Раньше ${dmy(min)} выбрать нельзя. Нужен расход за более старую дату — попросите Даниила.`); }
-    cb(v);
+  const btn = document.createElement("button"); btn.className = "main"; btn.style.cssText = "padding:9px 16px;font-size:16px";
+  btn.textContent = "📅 " + dmy(iso) + " ▾";
+  const wk = document.createElement("div"); wk.className = "wk hidden";
+  let start = isoMonday(iso);
+  const draw = () => {
+    wk.innerHTML = "";
+    const h = document.createElement("div"); h.className = "wkh";
+    const pv = document.createElement("button"); pv.textContent = "◀"; pv.disabled = !!min && isoAdd(start, -1) < min;
+    const nx = document.createElement("button"); nx.textContent = "▶"; nx.disabled = isoAdd(start, 7) > max;
+    const lb = document.createElement("span"); lb.textContent = `${dayMon(start)} – ${dayMon(isoAdd(start, 6))} ${isoAdd(start, 6).slice(0, 4)}`;
+    pv.onclick = () => { start = isoAdd(start, -7); draw(); }; nx.onclick = () => { start = isoAdd(start, 7); draw(); };
+    h.append(pv, lb, nx); wk.appendChild(h);
+    const row = document.createElement("div"); row.className = "wkd";
+    ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"].forEach((w, k) => {
+      const d = isoAdd(start, k), b = document.createElement("button");
+      b.innerHTML = `<small>${w}</small>${+d.slice(8)}`;
+      b.className = (d === iso ? "on " : "") + (d === max ? "today" : "");
+      b.disabled = d > max || (!!min && d < min);
+      b.onclick = () => cb(d);
+      row.appendChild(b);
+    });
+    wk.appendChild(row);
+    if (min && min > isoAdd(max, -7)) { const n = document.createElement("div"); n.className = "hint"; n.style.margin = "6px 0 0";
+      n.textContent = `Можно с ${dmy(min)} по сегодня. Раньше — попросите Даниила.`; wk.appendChild(n); }
   };
-  lab.appendChild(inp); box.appendChild(lab);
-  [[0, "сегодня"], [1, "вчера"]].forEach(([o, t]) => {
-    if (min && mskDay(o) < min) return;
-    const b = document.createElement("button"); b.textContent = t; b.className = mskDay(o) === iso ? "on" : "";
-    b.onclick = () => cb(mskDay(o)); box.appendChild(b);
-  });
+  btn.onclick = () => { wk.classList.toggle("hidden"); if (!wk.classList.contains("hidden")) draw(); };
+  box.append(btn, wk);
 }
 const expMin = () => S.me === S.owner ? mskDay(400) : mskDay(2);
 const dayChips = (box, offs, cur, cb) => {
@@ -787,12 +826,16 @@ async function runJob(kind, payload, busyText, quiet) {
 }
 
 function openCash(sub) {
+  const own = S.me === S.owner;                      // «Приход» — только Даниил, стоит первым
   if (sub) S.cash.sub = sub;
+  if (!S.cash.sub || (S.cash.sub === "inc" && !own)) S.cash.sub = own ? "inc" : "exp";
   show(8);
   $("s8").querySelector(".p").appendChild($("cMsg"));
+  $("cInc").className = (own ? "" : "hidden ") + (S.cash.sub === "inc" ? "on" : "");
   $("cExp").className = S.cash.sub === "exp" ? "on" : ""; $("cRep").className = S.cash.sub === "rep" ? "on" : "";
+  $("cIncBox").classList.toggle("hidden", S.cash.sub !== "inc");
   $("cExpBox").classList.toggle("hidden", S.cash.sub !== "exp"); $("cRepBox").classList.toggle("hidden", S.cash.sub !== "rep");
-  if (S.cash.sub === "exp") renderExp(); else renderRep();
+  if (S.cash.sub === "inc") renderInc(); else if (S.cash.sub === "exp") renderExp(); else renderRep();
 }
 
 function renderExp() {
@@ -892,9 +935,103 @@ $("eGo").onclick = () => {
 };
 $("eNew").onclick = () => openExpEditor(null);
 $("eBack").onclick = () => openCash("exp");
+$("cInc").onclick = () => openCash("inc");
 $("cExp").onclick = () => openCash("exp");
 $("cRep").onclick = () => openCash("rep");
 $("tabCash").onclick = () => { cashMsg(null); loadData().then(() => openCash()); };
+
+// ── 📥 Приход (только Даниил, 01.01.27): «Продал $» с калькулятором, «Пришли рубли», «Вернули депозит» ──
+// Уходит боту заданием «exp» с payload.income; бот проверяет, что это Даниил, и проводит по стандарту команды «тез».
+const INC = {tez: "💱 Продал $", rub: "💵 Пришли рубли", dep: "↩️ Вернули депозит"};
+S.inc = {type: "tez", day: mskDay(0), v: {}, pick: null, list: null, loading: false};
+const decNum = x => { const v = parseFloat(String(x ?? "").replace(/[\s\u00a0]/g, "").replace(",", ".")); return isFinite(v) ? v : NaN; };
+const fmt2 = x => x.toLocaleString("ru-RU", {maximumFractionDigits: 4});
+function renderInc() {
+  const it = $("iTypes"); it.innerHTML = "";
+  Object.entries(INC).forEach(([k, t]) => { const b = document.createElement("button"); b.textContent = t; b.className = S.inc.type === k ? "on" : "";
+    b.onclick = () => { if (S.inc.type !== k) { S.inc.type = k; S.inc.v = {}; S.inc.pick = null; } renderInc(); }; it.appendChild(b); });
+  datePick($("iDays"), S.inc.day, mskDay(400), v => { S.inc.day = v; renderInc(); });
+  const box = $("iForm"); box.innerHTML = "";
+  const field = (k, label, ph, dec) => {
+    const r = document.createElement("div"); r.className = "frow"; r.innerHTML = `<label></label><input>`; r.querySelector("label").textContent = label;
+    const inp = r.querySelector("input"); inp.placeholder = ph; inp.value = S.inc.v[k] ?? ""; inp.autocomplete = "off"; if (dec) inp.inputMode = "decimal";
+    inp.oninput = () => { S.inc.v[k] = inp.value; if (k === "usdt" || k === "rate") S.inc.pick = null; incOpts(); checkInc(); };
+    box.appendChild(r); return r;
+  };
+  if (S.inc.type === "tez") {
+    field("usdt", "Сколько $ продал", "напр. 10000", true);
+    field("rate", "Курс", "напр. 95,5", true);
+    const r = document.createElement("div"); r.className = "frow";
+    r.innerHTML = `<div id="iExact" class="hint" style="margin:0"></div><div class="hint" style="margin:8px 0 0">Сколько получили — нажмите:</div><div class="iopt" id="iOpt"></div><div class="hint" style="margin:10px 0 4px">или впишите свою сумму</div>`;
+    const own = document.createElement("input"); own.id = "iOwn"; own.inputMode = "decimal"; own.autocomplete = "off"; own.placeholder = "напр. 953 750"; own.value = S.inc.v.own ?? "";
+    own.oninput = () => { S.inc.v.own = own.value; S.inc.pick = null; incOpts(); checkInc(); };
+    r.appendChild(own); box.appendChild(r);
+    incOpts();
+  } else {
+    field("rub", "Сумма, ₽", "напр. 95000", true);
+    field("note", S.inc.type === "rub" ? "От кого / за что" : "Кто вернул депозит", S.inc.type === "rub" ? "напр. Йос вернул долг" : "напр. Ozon", false);
+  }
+  checkInc(); renderIncList();
+}
+function incExact() { const u = decNum(S.inc.v.usdt), r = decNum(S.inc.v.rate); return u > 0 && r > 0 ? Math.round(u * r * 100) / 100 : null; }
+function incOpts() {
+  const o = $("iOpt"); if (!o) return;
+  o.innerHTML = ""; const ex = incExact();
+  $("iExact").textContent = ex ? `Точно: ${fmt2(decNum(S.inc.v.usdt))} $ × ${S.inc.v.rate} = ${ex.toLocaleString("ru-RU", {minimumFractionDigits: 2, maximumFractionDigits: 2})} ₽`
+                               : "Впишите $ и курс — посчитаю рубли.";
+  if (!ex) return;
+  const lo = Math.floor(ex / 100) * 100, hi = Math.ceil(ex / 100) * 100;
+  (lo === hi ? [lo] : [lo, hi]).forEach(v => { const b = document.createElement("button"); b.textContent = fmt(v) + " ₽";
+    b.className = S.inc.pick === v ? "on" : "";
+    b.onclick = () => { S.inc.pick = v; S.inc.v.own = ""; $("iOwn").value = ""; incOpts(); checkInc(); }; o.appendChild(b); });
+}
+function incRub() { return S.inc.type === "tez" ? (String(S.inc.v.own || "").trim() ? decNum(S.inc.v.own) : S.inc.pick) : decNum(S.inc.v.rub); }
+function checkInc() {
+  const c = $("iCheck"), t = S.inc.type; let ok = false, bad = false, msg = "";
+  if (t === "tez") {
+    const ex = incExact(), got = incRub();
+    if (ex && got > 0) {
+      ok = Math.abs(got - ex) <= Math.max(50, got * 0.002); bad = !ok;
+      msg = ok ? `В МойСклад уйдёт ${fmt(got)} ₽ «Вывел тез ${fmt2(decNum(S.inc.v.usdt))}, получил ${fmt(got)} ₽, курс ${S.inc.v.rate}» + строка в «Сводной».`
+               : `❗ ${fmt(got)} ₽ слишком далеко от точной суммы — проверьте курс или сумму.`;
+    } else if (ex) msg = "Выберите сумму или впишите свою.";
+  } else {
+    const a = decNum(S.inc.v.rub), n = String(S.inc.v.note || "").trim();
+    ok = a >= 1 && !!n;
+    msg = ok ? `В МойСклад уйдёт входящий платёж ${fmt(a)} ₽ «${t === "dep" ? "Возврат депозита: " : ""}${n}».` : (a >= 1 ? "Напишите комментарий — он будет в платеже." : "");
+  }
+  c.textContent = msg; c.style.color = bad ? "var(--bad)" : ok ? "var(--ok)" : "";
+  $("iGo").disabled = !ok; return ok;
+}
+async function renderIncList(force) {
+  const box = $("iList");
+  const draw = () => {
+    box.innerHTML = ""; const L = S.inc.list || [];
+    if (!L.length) { box.textContent = "Пока нет."; return; }
+    L.forEach(x => { const r = document.createElement("div"); r.className = "irow"; const a = document.createElement("span"), b = document.createElement("b");
+      a.textContent = `${ddmm(x.day)} · ${x.d || "№ " + x.n}`; b.textContent = fmt(x.sum) + " ₽"; r.append(a, b); box.appendChild(r); });
+  };
+  if (S.inc.list && !force) return draw();
+  if (S.inc.loading) return;
+  S.inc.loading = true; box.textContent = "загружаю…";
+  const res = await runJob("exp", {inc_list: 1}, "", true);
+  S.inc.loading = false;
+  if (!res || !res.ok) { box.textContent = "Не загрузилось: " + ((res && res.text) || ""); return; }
+  S.inc.list = res.list || []; draw();
+}
+$("iGo").onclick = () => {
+  if (!checkInc()) return;
+  const t = S.inc.type, day = S.inc.day, rub = Math.round(incRub() * 100) / 100;
+  const inc = t === "tez" ? {type: t, day, usdt: decNum(S.inc.v.usdt), rate: decNum(S.inc.v.rate), rub}
+                          : {type: t, day, rub, note: String(S.inc.v.note).trim()};
+  const q = t === "tez" ? `Провести: продал ${fmt2(inc.usdt)} $ по курсу ${S.inc.v.rate} → ${fmt(rub)} ₽, датой ${dmy(day)}?`
+                        : `Провести входящий платёж ${fmt(rub)} ₽ датой ${dmy(day)}: «${t === "dep" ? "Возврат депозита: " : ""}${inc.note}»?`;
+  ask(q, async () => {
+    const r = await runJob("exp", {income: inc}, "Вношу приход в МойСклад…");
+    if (r.ok) { S.inc.v = {}; S.inc.pick = null; S.inc.list = null; }
+    openCash("inc"); cashMsg(r);
+  });
+};
 
 const RF = [["ship_ph", "📦 Отгрузка: телефоны", "ship_ph"], ["ship_ps", "🎮 Отгрузка: PS5", "ship_ps"], ["returns", "↩️ Возвраты", "returns"],
             ["swaps", "🔁 Подмены", null], ["stock", "📱 Остаток телефонов", "stock"],
