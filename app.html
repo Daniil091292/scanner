@@ -1589,7 +1589,7 @@ document.querySelector("#s4 .p > .hint:last-child").textContent = "Нажмит�
 const _done = done;
 done = (ok, head, text) => _done(ok, head, String(text).replace("«💵 Оплата получена» в группе", "вкладка «📋 Заказы» → «💵 Деньги получены»").replace("«📋 Заказы сегодня» в группе", "вкладку «📋 Заказы»"));
 
-(async () => {
+const _show6 = show; show = step => { _show6(step); $("tabNew").className = "hidden"; $("tabOrders").className = step >= 1 && step <= 7 ? "on" : ""; $("back").classList.toggle("hidden", !(step >= 1 && step <= 4)); $("back").textContent = step === 1 ? "← Назад к заказам" : "← Назад"; if (step !== 6 && $("oMsg")) $("oMsg").className = "card hidden"; }; (() => { const om = document.createElement("div"); om.id = "oMsg"; om.className = "card hidden"; om.style.background = "rgba(31,157,85,.15)"; $("olist").before(om); const b = document.createElement("button"); b.className = "bigact"; b.id = "oNew"; b.style.margin = "0 0 10px"; b.style.background = "var(--btn)"; b.style.color = "var(--btnfg)"; b.style.fontWeight = "600"; b.textContent = "➕ Новый заказ"; b.onclick = () => loadData().then(() => show(S.devs.length ? 2 : 1)); $("s6").querySelector(".p").prepend(b); })(); const _bk6 = $("back").onclick; $("back").onclick = () => S.step === 1 ? $("tabOrders").onclick() : _bk6(); const _pill6 = pill; pill = o => o.status === "оплачен" && o.state ? `<span class="pill paid">✅ ${esc(String(o.state).toLowerCase())}</span>` : _pill6(o); const _done6 = done; done = (ok, head, text) => { _done6(ok, head, text); if (!ok) return; $("next").onclick = nextHandler; $("next").textContent = "Далее"; S.dayOff = 0; show(6); $("oMsg").textContent = "✅ " + head + " — он в «⏳ Не оплачены»."; $("oMsg").className = "card"; loadData().then(() => { if (S.step === 6) renderOrders(); }); }; (async () => {   // 3 вкладки: Заказы (внутри «➕ Новый заказ») · Приёмка · Отчёт ДДС — Даниил 01.01.27
   if (!INIT) { $("s0t").innerHTML = "Откройте приложение из Telegram — кнопкой «📦 Stock Hub» в группе «Движение денег»."; return; }
   if (!(await loadData())) return;
   const d = loadDraft();
@@ -1598,7 +1598,7 @@ done = (ok, head, text) => _done(ok, head, String(text).replace("«💵 Опла
     $("agent").value = S.agent;
     show(S.devs.length ? 2 : 1);
     if (d.devs && d.devs.length) say(`Восстановил незаконченный заказ: ${S.devs.length} шт.` + (S.devs.length < d.devs.length ? ` (${d.devs.length - S.devs.length} уже не на складе — убрал)` : ""), "ok");
-  } else show(1);
+  } else $("tabOrders").onclick();
 })();
 </script>
 </body>
