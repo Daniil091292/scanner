@@ -1398,7 +1398,9 @@ $("pGo").onclick = () => {
   ask(`Провести приёмку: ${S.sup.agent.trim()}, ${supCount()} шт на ${fmt(S.sup.total)} ₽, датой ${dmy(S.sup.day)}` + (S.sup.pay ? `, с платежом на ${fmt(S.sup.total)} ₽?` : ", без платежа?"), async () => {
     const r = await runJob("exp", {sup_create: {agent: S.sup.agent.trim(), day: S.sup.day, pay: !!S.sup.pay, cid: S.sup.cid,
       lines: L.map(l => ({product: l.product, name: l.name, price: parsePrice(l.price), imeis: l.imeis}))}}, "Провожу приёмку в МойСклад…");
-    if (r.ok) { supClear(); supSave(); S.sup.stage = 5; $("pResT").textContent = r.text; supRender(); }
+    if (r.ok) { const day = S.sup.day; supClear(); supSave(); S.sup.stage = 5; const t = $("pResT"); t.textContent = r.text;
+      if (r.num) { const o = document.createElement("div"); o.style.cssText = "margin-top:8px;color:var(--btn);font-weight:600"; o.textContent = "Открыть приёмку  ›"; t.appendChild(o);
+        t.onclick = () => supOpen(r.num, day); } supRender(); }
     else { $("pErr").textContent = r.text || "Ошибка"; $("pErr").classList.remove("hidden"); }
   });
 };
@@ -1410,19 +1412,22 @@ async function supAddGo() {
       const r = await runJob("exp", {sup_add: {num: T.num, product: l.product, name: l.name, price: parsePrice(l.price) || 0, imeis: l.imeis}}, "Добавляю в приёмку…");
       out.push(r.text || ""); if (!r.ok) break;
     }
-    supClear(); supSave(); S.sup.fix = true; S.sup.fixList = null; supRender(); supFixMsg({ok: !out.some(t => t.startsWith("❗")), text: out.join("\n\n")});
+    const tn = T.num; supClear(); supSave(); S.sup.fix = true; S.sup.openNum = tn; S.sup.fixList = null; await supRender(); supFixMsg({ok: !out.some(t => t.startsWith("❗")), text: out.join("\n\n")});
   });
 }
 $("pAgain").onclick = () => { supClear(); supSave(); supRender(); };
 $("pNewT").onclick = () => { S.sup.fix = false; supRender(); };
-$("pFixT").onclick = () => { S.sup.fix = true; S.sup.fixList = null; supRender(); };
+$("pFixT").onclick = () => { S.sup.fix = true; S.sup.openNum = null; S.sup.fixList = null; supFixMsg(null); supRender(); };
 $("tabSup").onclick = () => { loadData().then(() => openSup()); };
 function supFixMsg(r) { const m = $("pFixMsg"); m.classList.toggle("hidden", !r); if (!r) return;
   m.textContent = r.text || ""; m.style.background = r.ok ? "rgba(31,157,85,.15)" : "rgba(221,51,51,.13)"; }
 const supCanEdit = x => S.me === S.owner || (x.uid === S.me && (x.cday || x.day) >= mskDay(1));
+// Исправить: короткий список за день → касание → карточка приёмки (просьба Даниила 01.01.27)
+function supOpen(num, day) { S.sup.fix = true; S.sup.fixDay = day || S.sup.fixDay; S.sup.openNum = num; S.sup.fixList = null; supFixMsg(null); supRender(); window.scrollTo(0, 0); }
 async function supFixRender() {
-  datePick($("pFixDays"), S.sup.fixDay, mskDay(30), v => { S.sup.fixDay = v; S.sup.fixList = null; supFixMsg(null); supFixRender(); });
-  const box = $("pFixList"), day = S.sup.fixDay;
+  const day = S.sup.fixDay, box = $("pFixList"), det = !!S.sup.openNum;
+  $("pFixDays").classList.toggle("hidden", det); $("pFixDays").previousElementSibling.classList.toggle("hidden", det);
+  if (!det) datePick($("pFixDays"), day, mskDay(30), v => { S.sup.fixDay = v; S.sup.fixList = null; supFixMsg(null); supFixRender(); });
   if (!S.sup.fixList || S.sup.fixList.day !== day) {
     box.innerHTML = ""; const w = document.createElement("div"); w.className = "hint"; w.textContent = `загружаю приёмки за ${dmy(day)}…`; box.appendChild(w);
     const r = await runJob("exp", {sup_day: day}, "", true);
@@ -1431,49 +1436,76 @@ async function supFixRender() {
     S.sup.fixList = {day, list: r.list || []};
   }
   box.innerHTML = "";
-  const L = S.sup.fixList.list;
+  const L = S.sup.fixList.list, x = det ? L.find(y => y.num === S.sup.openNum) : null;
+  if (det && !x) { S.sup.openNum = null; return supFixRender(); }
+  if (x) return supDetail(x, box);
   if (!L.length) { const h = document.createElement("div"); h.className = "hint"; h.textContent = `За ${dmy(day)} приёмок из приложения нет.`; box.appendChild(h); return; }
-  const act = async (payload, busyT) => { const r = await runJob("exp", payload, busyT); S.sup.fixList = null; supFixRender(); supFixMsg(r); window.scrollTo(0, 0); };
-  L.forEach(x => {
-    const ed = supCanEdit(x), n = x.lines.reduce((s, l) => s + l.imeis.length, 0);
-    const c = document.createElement("div"); c.className = "line";
-    const h = document.createElement("div"); h.className = "hd"; h.innerHTML = `<div></div><div class="pr"></div>`;
-    h.firstChild.textContent = `№ ${x.num} · ${x.agent} · ${x.who || ""} · ${x.pay ? "платёж № " + x.pay : "без платежа"}`;
-    h.lastChild.textContent = `${n} шт · ${fmt(x.total)} ₽`; c.appendChild(h);
-    x.lines.forEach(l => {
-      const t = document.createElement("div"); t.className = "hint"; t.style.margin = "8px 0 2px";
-      t.textContent = `${supShort(l.name)} — ${l.imeis.length} шт × ${fmt(l.price)}`; c.appendChild(t);
-      if (ed) { const pb = document.createElement("button"); pb.className = "link"; pb.textContent = "✏️ цена";
-        pb.onclick = () => { if (c.querySelector(".edit")) return;
-          const e = document.createElement("div"); e.className = "edit"; e.innerHTML = `<input inputmode="decimal" placeholder="новая цена за шт."><button class="main">Сохранить</button><button>✕</button>`;
-          const [inp] = e.querySelectorAll("input"), [bs, bx] = e.querySelectorAll("button");
-          bx.onclick = () => e.remove();
-          bs.onclick = () => { const p = parsePrice(inp.value); if (!priceOk(p)) return inp.focus();
-            ask(`Цена ${supShort(l.name)}: ${fmt(l.price)} → ${fmt(p)} ₽ за шт?` + (x.pay ? " Платёж поставщику изменится." : ""), () => act({sup_price: {num: x.num, product: l.product, price: p}}, "Меняю цену…")); };
-          t.after(e); inp.focus(); };
-        c.appendChild(pb); }
-      l.imeis.forEach(o => {
-        const r = document.createElement("div"); r.className = "unit"; r.innerHTML = `<span class="code"></span>`; r.querySelector(".code").textContent = o.i;
-        if (o.sold) { const s = document.createElement("span"); s.className = "hint"; s.style.margin = "0"; s.textContent = `продан № ${o.sold}`; r.appendChild(s); }
-        else if (ed) { const b = document.createElement("button"); b.className = "x"; b.textContent = "✕";
-          b.onclick = () => ask(`Убрать ${o.i} из приёмки № ${x.num}?`, () => act({sup_rm: {num: x.num, imei: o.i}}, "Убираю IMEI…")); r.appendChild(b); }
-        c.appendChild(r); });
-    });
-    if (ed) {
-      const a = document.createElement("div"); a.className = "acts";
-      const b1 = document.createElement("button"); b1.textContent = "➕ Досканировать";
-      b1.onclick = () => { supClear(); S.sup.target = {num: x.num, agent: x.agent, products: x.lines.map(l => l.product)};
-        S.sup.agent = x.agent; S.sup.fix = false; S.sup.stage = 2; supSave(); supRender(); };
-      a.appendChild(b1);
-      if (!x.pay) { const b2 = document.createElement("button"); b2.textContent = "💸 Создать платёж";
-        b2.onclick = () => ask(`Создать платёж поставщику ${x.agent} на ${fmt(x.total)} ₽ по приёмке № ${x.num}?`, () => act({sup_pay: {num: x.num}}, "Создаю платёж…")); a.appendChild(b2); }
-      const b3 = document.createElement("button"); b3.className = "danger"; b3.textContent = "🗑 Удалить приёмку";
-      b3.onclick = () => ask(`Удалить приёмку № ${x.num} (${x.agent}, ${n} шт)?` + (x.pay ? " Платёж поставщику тоже удалится." : ""), () => act({sup_del: {num: x.num}}, "Удаляю приёмку…"));
-      a.appendChild(b3); c.appendChild(a);
-    } else { const h2 = document.createElement("div"); h2.className = "hint"; h2.style.margin = "6px 0 0";
-      h2.textContent = "Исправить может автор в день проведения и на следующий, позже — Даниил."; c.appendChild(h2); }
+  L.forEach(y => {
+    const n = y.lines.reduce((s, l) => s + l.imeis.length, 0);
+    const c = document.createElement("div"); c.className = "ord";
+    c.innerHTML = `<div class="top"><span></span><span class="pill ${y.pay ? "paid" : "wait"}">${y.pay ? "оплачено" : "без платежа"}</span></div><div class="ag"></div><div class="hint" style="margin:2px 0 0"></div>`;
+    c.querySelector(".top span").textContent = `№ ${y.num}` + (y.who ? ` · ${y.who}` : "");
+    c.querySelector(".ag").textContent = `${y.agent}  ›`;
+    c.querySelector(".hint").textContent = `${n} шт · ${fmt(y.total)} ₽`;
+    c.onclick = () => supOpen(y.num, day);
     box.appendChild(c);
   });
+}
+function supDetail(x, box) {
+  const ed = supCanEdit(x), n = x.lines.reduce((s, l) => s + l.imeis.length, 0);
+  const act = async (payload, busyT, gone) => { const r = await runJob("exp", payload, busyT); if (r.ok && gone) S.sup.openNum = null;
+    S.sup.fixList = null; await supFixRender(); supFixMsg(r); window.scrollTo(0, 0); };
+  const back = document.createElement("button"); back.className = "link"; back.textContent = "← Все приёмки за " + dmy(x.day);
+  back.onclick = () => { S.sup.openNum = null; supFixMsg(null); supFixRender(); }; box.appendChild(back);
+  const h = document.createElement("div"); h.className = "card";
+  h.innerHTML = `<b style="display:block;font-size:17px"></b><div class="hint" style="margin:2px 0 0"></div>`;
+  h.querySelector("b").textContent = `№ ${x.num} от ${dmy(x.day)} · ${x.agent}`;
+  h.querySelector(".hint").textContent = [x.who ? "провёл " + x.who : "", x.label ? "партия " + x.label : "", `${n} шт · ${fmt(x.total)} ₽`].filter(Boolean).join(" · ");
+  box.appendChild(h);
+  x.lines.forEach(l => {
+    const c = document.createElement("div"); c.className = "line";
+    const t = document.createElement("div"); t.className = "hd"; t.innerHTML = `<b></b><span class="pr"></span>`;
+    t.querySelector("b").textContent = supShort(l.name); t.querySelector(".pr").textContent = `${l.imeis.length} шт × ${fmt(l.price)}`;
+    c.appendChild(t);
+    l.imeis.forEach(o => {
+      const r = document.createElement("div"); r.className = "unit"; r.innerHTML = `<span class="code"></span>`; r.querySelector(".code").textContent = o.i;
+      if (o.sold) { const s = document.createElement("span"); s.className = "hint"; s.style.margin = "0"; s.textContent = `продан № ${o.sold}`; r.appendChild(s); }
+      else if (ed) { const b = document.createElement("button"); b.className = "x"; b.textContent = "✕";
+        b.onclick = () => ask(`Убрать ${o.i} из приёмки № ${x.num}?`, () => act({sup_rm: {num: x.num, imei: o.i}}, "Убираю IMEI…")); r.appendChild(b); }
+      c.appendChild(r); });
+    if (ed) {
+      const a = document.createElement("div"); a.className = "acts";
+      const pb = document.createElement("button"); pb.textContent = "✏️ Изменить цену";
+      pb.onclick = () => { if (c.querySelector(".edit")) return;
+        const e = document.createElement("div"); e.className = "edit"; e.innerHTML = `<input inputmode="decimal" placeholder="новая цена за шт."><button class="main">Сохранить</button><button>✕</button>`;
+        const inp = e.querySelector("input"), [bs, bx] = e.querySelectorAll("button");
+        bx.onclick = () => e.remove();
+        bs.onclick = () => { const p = parsePrice(inp.value); if (!priceOk(p)) return inp.focus();
+          ask(`Цена ${supShort(l.name)}: ${fmt(l.price)} → ${fmt(p)} ₽ за шт?` + (x.pay ? " Платёж поставщику изменится." : ""), () => act({sup_price: {num: x.num, product: l.product, price: p}}, "Меняю цену…")); };
+        c.appendChild(e); inp.focus(); };
+      a.appendChild(pb); c.appendChild(a);
+    }
+    box.appendChild(c);
+  });
+  if (ed) { const b1 = document.createElement("button"); b1.className = "bigact"; b1.textContent = "➕ Досканировать";
+    b1.onclick = () => { supClear(); S.sup.target = {num: x.num, agent: x.agent, products: x.lines.map(l => l.product)};
+      S.sup.agent = x.agent; S.sup.fix = false; S.sup.openNum = null; S.sup.stage = 2; supSave(); supRender(); };
+    box.appendChild(b1); }
+  const pc = document.createElement("div"); pc.className = "card"; pc.style.marginTop = "12px";
+  pc.innerHTML = `<b style="display:block">Платёж поставщику</b><div class="hint" style="margin:2px 0 0"></div>`;
+  pc.querySelector(".hint").textContent = x.pay ? `Исходящий № ${x.pay} · ${fmt(x.total)} ₽` : "Нет платежа";
+  if (ed) { const b = document.createElement("button");
+    if (x.pay) { b.className = "bigact danger"; b.textContent = "🗑 Удалить платёж";
+      b.onclick = () => ask(`Удалить платёж № ${x.pay} на ${fmt(x.total)} ₽ поставщику ${x.agent}? Приёмка останется.`, () => act({sup_unpay: {num: x.num}}, "Удаляю платёж…")); }
+    else { b.className = "main bigact"; b.textContent = `💸 Создать платёж на ${fmt(x.total)} ₽`;
+      b.onclick = () => ask(`Создать платёж поставщику ${x.agent} на ${fmt(x.total)} ₽ по приёмке № ${x.num}?`, () => act({sup_pay: {num: x.num}}, "Создаю платёж…")); }
+    pc.appendChild(b); }
+  box.appendChild(pc);
+  if (ed) { const b3 = document.createElement("button"); b3.className = "bigact danger"; b3.textContent = "🗑 Удалить приёмку";
+    b3.onclick = () => ask(`Удалить приёмку № ${x.num} (${x.agent}, ${n} шт)?` + (x.pay ? " Платёж поставщику тоже удалится." : ""), () => act({sup_del: {num: x.num}}, "Удаляю приёмку…", true));
+    box.appendChild(b3);
+  } else { const h2 = document.createElement("div"); h2.className = "hint"; h2.style.marginTop = "8px";
+    h2.textContent = "Исправить может автор в день проведения и на следующий, позже — Даниил."; box.appendChild(h2); }
 }
 
 // ── загрузка ──
