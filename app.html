@@ -722,7 +722,34 @@ $("toOrders").onclick = () => { S.dayOff = 0; show(6); if (S.lastNum) openOrder(
 // ── 🧾 Касса (01.01.27): расходы корзиной и вечерний отчёт-форма ──
 // Исправлять/отменять расходы — автор за сегодня и вчера, старше — Даниил. Отчёт: подсказки МойСклада,
 // расхождение — только с подтверждением; бот публикует «#отчет» в группе и правит его при исправлении.
-S.items = []; S.exp = []; S.reports = {}; S.cash = {sub: "exp", eDay: 0, rDay: 0, basket: [], pick: null, replace: null, eDay2: 0, hints: {}};
+S.items = []; S.exp = []; S.reports = {}; S.cash = {sub: "exp", eIso: mskDay(0), rDay: 0, basket: [], pick: null, replace: null, eIso2: mskDay(0), hints: {}};
+// 📅 выбор даты: кнопка открывает календарь телефона + быстрые «сегодня/вчера» (01.01.27, просьба Даниила)
+const dmy = iso => iso.split("-").reverse().join(".");
+function tgAlert(t) { try { if (tg && tg.showAlert) return tg.showAlert(t); } catch (e) {} alert(t); }
+function datePick(box, iso, min, cb) {
+  const max = mskDay(0);
+  box.innerHTML = "";
+  const lab = document.createElement("label");
+  lab.style.cssText = "position:relative;display:inline-block;padding:8px 14px;border-radius:10px;background:var(--btn);color:var(--btnfg);font-weight:600;font-size:15px;overflow:hidden";
+  lab.textContent = "📅 " + dmy(iso) + (iso === max ? " · сегодня" : iso === mskDay(1) ? " · вчера" : "") + " ▾";
+  const inp = document.createElement("input"); inp.type = "date"; inp.value = iso; inp.max = max; if (min) inp.min = min;
+  inp.style.cssText = "position:absolute;inset:0;opacity:0;width:100%;height:100%;padding:0;margin:0;border:0;font-size:16px";
+  inp.onclick = () => { try { inp.showPicker(); } catch (e) {} };
+  inp.onchange = () => {
+    const v = inp.value;
+    if (!v) return;
+    if (v > max) { inp.value = iso; return tgAlert("Дата в будущем — так нельзя."); }
+    if (min && v < min) { inp.value = iso; return tgAlert(`Раньше ${dmy(min)} выбрать нельзя. Нужен расход за более старую дату — попросите Даниила.`); }
+    cb(v);
+  };
+  lab.appendChild(inp); box.appendChild(lab);
+  [[0, "сегодня"], [1, "вчера"]].forEach(([o, t]) => {
+    if (min && mskDay(o) < min) return;
+    const b = document.createElement("button"); b.textContent = t; b.className = mskDay(o) === iso ? "on" : "";
+    b.onclick = () => cb(mskDay(o)); box.appendChild(b);
+  });
+}
+const expMin = () => S.me === S.owner ? mskDay(400) : mskDay(2);
 const dayChips = (box, offs, cur, cb) => {
   box.innerHTML = "";
   offs.forEach(o => { const b = document.createElement("button"); b.textContent = o === 0 ? "сегодня" : o === 1 ? "вчера" : "позавчера";
@@ -763,10 +790,10 @@ function openCash(sub) {
 }
 
 function renderExp() {
-  dayChips($("eDays"), [2, 1, 0], S.cash.eDay, o => { S.cash.eDay = o; renderExp(); });
-  const day = mskDay(S.cash.eDay), list = S.exp.filter(b => b.day === day), box = $("eList");
+  datePick($("eDays"), S.cash.eIso, mskDay(30), v => { S.cash.eIso = v; renderExp(); });
+  const day = S.cash.eIso, list = S.exp.filter(b => b.day === day), box = $("eList");
   box.innerHTML = "";
-  if (!list.length) box.innerHTML = `<div class="hint">За ${ddmm(day)} расходов нет.</div>`;
+  if (!list.length) box.innerHTML = `<div class="hint">За ${dmy(day)} расходов нет.</div>`;
   let tot = 0;
   list.forEach(b => {
     tot += b.total;
@@ -780,7 +807,7 @@ function renderExp() {
       const be = document.createElement("button"); be.textContent = "✏️ Изменить";
       be.onclick = () => openExpEditor(b);
       const bc = document.createElement("button"); bc.className = "danger"; bc.textContent = "↩️ Отменить";
-      bc.onclick = () => ask(`Отменить расходы на ${fmt(b.total)} ₽ за ${ddmm(b.day)}? Приёмка и платежи в МойСкладе будут сняты с проведения.`,
+      bc.onclick = () => ask(`Отменить расходы на ${fmt(b.total)} ₽ за ${dmy(b.day)}? Приёмка и платежи в МойСкладе будут сняты с проведения.`,
         async () => { const r = await runJob("expcancel", {bid: b.bid}, "Отменяю…"); openCash("exp"); cashMsg(r); });
       acts.appendChild(be); acts.appendChild(bc); c.appendChild(acts);
     } else if (!b.app) {
@@ -788,19 +815,19 @@ function renderExp() {
     }
     box.appendChild(c);
   });
-  if (list.length) { const t = document.createElement("div"); t.className = "tot"; t.textContent = `Итого за ${ddmm(day)}: ${fmt(tot)} ₽`; box.appendChild(t); }
+  if (list.length) { const t = document.createElement("div"); t.className = "tot"; t.textContent = `Итого за ${dmy(day)}: ${fmt(tot)} ₽`; box.appendChild(t); }
 }
 
 function openExpEditor(b) {
   S.cash.replace = b ? b.bid : null;
   S.cash.basket = b ? b.lines.map(l => ({item: l.item, amount: l.amount, note: l.note})) : [];
-  S.cash.eDay2 = b ? [0, 1, 2].find(o => mskDay(o) === b.day) ?? 0 : S.cash.eDay;
+  S.cash.eIso2 = b ? b.day : (S.cash.eIso >= expMin() ? S.cash.eIso : mskDay(0));
   S.cash.pick = null; $("eSearch").value = ""; $("eAmount").value = ""; $("eNote").value = "";
   show(9); cashMsg(null); renderEditor();
 }
 function renderEditor() {
-  $("eHead").textContent = (S.cash.replace ? "Изменить расходы за " : "Новый расход за ") + ddmm(mskDay(S.cash.eDay2));
-  dayChips($("eDays2"), [2, 1, 0], S.cash.eDay2, o => { S.cash.eDay2 = o; renderEditor(); });
+  $("eHead").textContent = (S.cash.replace ? "Изменить расходы за " : "Новый расход за ") + dmy(S.cash.eIso2);
+  datePick($("eDays2"), S.cash.eIso2, expMin(), v => { S.cash.eIso2 = v; renderEditor(); });
   const q = $("eSearch").value.trim().toLowerCase();
   const list = S.items.filter(it => !q || (it.n + " " + it.d).toLowerCase().includes(q)).slice(0, q ? 30 : 9);
   const box = $("eItems"); box.innerHTML = "";
@@ -837,10 +864,10 @@ $("eAdd").onclick = () => {
   renderEditor();
 };
 $("eGo").onclick = () => {
-  const tot = S.cash.basket.reduce((s, l) => s + l.amount, 0), day = mskDay(S.cash.eDay2);
-  ask(`${S.cash.replace ? "Сохранить изменения" : "Провести расходы"}: ${S.cash.basket.length} шт. на ${fmt(tot)} ₽ за ${ddmm(day)}?`, async () => {
+  const tot = S.cash.basket.reduce((s, l) => s + l.amount, 0), day = S.cash.eIso2;
+  ask(`${S.cash.replace ? "Сохранить изменения" : "Провести расходы"}: ${S.cash.basket.length} шт. на ${fmt(tot)} ₽ датой ${dmy(day)}? В МойСкладе платёж будет этим числом.`, async () => {
     const r = await runJob("exp", {day, lines: S.cash.basket, replace: S.cash.replace}, "Вношу в МойСклад…");
-    if (r.ok) { S.cash.eDay = S.cash.eDay2; openCash("exp"); } else { show(9); renderEditor(); }
+    if (r.ok) { S.cash.eIso = S.cash.eIso2; openCash("exp"); } else { show(9); renderEditor(); }
     if (!r.ok) $("s9").querySelector(".p").prepend($("cMsg"));
     cashMsg(r);
   });
@@ -875,7 +902,7 @@ async function renderRep() {
     const mv = document.createElement("div"); mv.className = "frow";
     mv.innerHTML = `<label>📅 Дата отчёта (если ошиблись — выберите другую)</label><div class="chips" id="rMove"></div>`;
     box.prepend(mv); S.cash.newDay = day;
-    const draw = () => dayChips(mv.querySelector("#rMove"), [2, 1, 0], [0, 1, 2].find(o => mskDay(o) === S.cash.newDay), o => { S.cash.newDay = mskDay(o); draw(); });
+    const draw = () => dayChips(mv.querySelector("#rMove"), [2, 1, 0], [0, 1, 2].find(o => mskDay(o) === S.cash.newDay), o => { S.cash.newDay = mskDay(o); draw(); loadHints(S.cash.newDay); });
     draw();
   }
   const ex = S.exp.filter(b => b.day === day), spent = ex.reduce((s, b) => s + b.total, 0);
@@ -883,11 +910,14 @@ async function renderRep() {
   e.innerHTML = `<label>🧾 Расходы (подставлены из раздела «Расходы»)</label><b>${fmt(spent)} ₽</b> <span class="hint">· ${ex.reduce((s, b) => s + b.lines.length, 0)} шт.</span>`;
   box.appendChild(e);
   $("rSend").textContent = S.cash.editDay ? "✏️ Сохранить исправления" : "📤 Отправить отчёт";
-  S.cash.hints = {};
+  loadHints(day);
+}
+async function loadHints(day) {
+  S.cash.hintDay = day; S.cash.hints = {};
   checkRep();
-  [...box.querySelectorAll(".hintms")].forEach(h => { if (h.parentNode.dataset.k && RF.find(x => x[0] === h.parentNode.dataset.k)[2]) h.textContent = "МойСклад: проверяю…"; });
+  [...document.querySelectorAll("#rForm .hintms")].forEach(h => { if (h.parentNode.dataset.k && RF.find(x => x[0] === h.parentNode.dataset.k)[2]) h.textContent = "МойСклад: проверяю…"; });
   const res = await runJob("hints", {day}, "", true);
-  if (mskDay(S.cash.rDay) !== day) return;
+  if (S.cash.hintDay !== day || S.step !== 8 || S.cash.sub !== "rep") return;
   S.cash.hints = (res && res.hints) || {};
   checkRep();
 }
@@ -904,6 +934,7 @@ function checkRep() {
     if (!hk) { hm.textContent = ""; return; }
     if (h[hk] === undefined) { hm.textContent = h.day ? "МойСклад: нет данных" + (hk === "stock" ? " (только за сегодня)" : "") : hm.textContent; return; }
     hm.textContent = "МойСклад: " + fmt(h[hk]);
+    if (v[k] === null && k === "ship_ps") v[k] = 0;   // пустое поле уходит в отчёт как 0 — сверяем как 0
     if (v[k] === null || isNaN(v[k])) return;
     if (Math.abs(v[k] - h[hk]) >= 1) { r.classList.add("bad"); mism.push(`${RF.find(x => x[0] === k)[1].replace(/^\S+\s/, "")}: у вас ${fmt(v[k])}, МойСклад ${fmt(h[hk])}`); }
     else r.classList.add("ok");
