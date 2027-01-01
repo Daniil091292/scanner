@@ -543,7 +543,7 @@ function addTools() {
       const b = document.createElement("button"); b.textContent = z + "×"; if (z === 1) b.className = "on";
       b.onclick = async () => { try { await track.applyConstraints({advanced: [{zoom: Math.max(caps.zoom.min || 1, z)}]}); } catch (e) {}
                                 bs.forEach(x => x.className = ""); b.className = "on"; };
-      tools.appendChild(b); return b;
+      tools.appendChild(b); if (z === 2 && S.step === 10 && S.sup && !S.sup.view) setTimeout(() => b.onclick(), 0); return b;   // этикетки: сразу 2× — держать дальше, фокус резкий
     });
   }
   if (caps.torch) {
@@ -1328,7 +1328,7 @@ function supRenderScan() {
   }
   { const sb = document.createElement("button"); sb.style.marginBottom = "10px";   // сканер только по кнопке (Даниил 01.01.27)
     sb.className = S.sup.scanBc ? "bigact" : "main bigact"; sb.textContent = S.sup.scanBc ? "⏹ Закрыть сканер" : "📷 Сканировать баркод";
-    sb.onclick = () => { S.sup.scanBc = !S.sup.scanBc; S.sup.seenBc = {}; supSay(S.sup.scanBc ? "Наводите на штрихкоды этикеток — модели появятся списком." : SUP_HINT_LIST, S.sup.scanBc ? "ok" : ""); supRender(); };
+    sb.onclick = () => { S.sup.scanBc = !S.sup.scanBc; S.sup.seenBc = {}; supSay(S.sup.scanBc ? "Держите телефон в 20–30 см от этикетки (зум 2× включён) — модели появятся списком." : SUP_HINT_LIST, S.sup.scanBc ? "ok" : ""); supRender(); };
     hd.appendChild(sb); }
   if (!S.sup.lines.length) { const h = document.createElement("div"); h.className = "hint"; h.textContent = "Пока ни одной модели."; box.appendChild(h); }
   S.sup.lines.forEach(m => {
@@ -1356,11 +1356,12 @@ async function supBarcode(code) {
   const add = p => {
     if (!S.sup.lines.some(l => l.product === p.product)) return push(p);
     S.sup.seenBc = S.sup.seenBc || {};
-    if (S.sup.seenBc[code] || S.sup.asking) return;             // в этом заходе сканера уже был — молчим
+    if (S.sup.seenBc[code] || S.sup.asking) { if (!S.sup.asking && S.sup.seenMsg !== code) { S.sup.seenMsg = code; supSay(`${supShort(p.name)} уже в списке — нажмите на неё, чтобы добавить IMEI.`); } return; }   // в этом заходе уже был — один раз подсказка, без писка
     S.sup.asking = true;
     askYN(`${supShort(p.name)} уже есть в приёмке. Добавить ещё строку этой модели с другой ценой?`,
           () => { S.sup.asking = false; push(p); }, () => { S.sup.asking = false; S.sup.seenBc[code] = 1; });
   };
+  if (!S.sup.bc[code] && S.stockBc && S.stockBc[code]) S.sup.bc[code] = {product: "https://api.moysklad.ru/api/remap/1.2/entity/product/" + S.stockBc[code][0], name: S.stockBc[code][1], barcode: code};   // справочник штрихкодов из склада — без запроса к боту
   if (S.sup.bc[code]) return add(S.sup.bc[code]);
   if (S.sup.pend[code] || S.sup.bcBad[code]) return;
   S.sup.pend[code] = 1; supSay(`Ищу товар по штрихкоду ${code}…`);
@@ -1374,7 +1375,7 @@ async function supBarcode(code) {
 function supCode(raw, manual) {
   if (!(manual ? S.step === 10 && S.sup.stage === 2 && !S.sup.fix : supScanning())) return;
   const now = Date.now();
-  if (!manual && !S.sup.view && /^\d{8,14}$/.test(String(raw).trim())) { const k = String(raw).trim(); if (!S.sup.bc[k]) { const cd = S.sup.bcCand || {}; S.sup.bcCand = cd.k === k ? {k, n: cd.n + 1} : {k, n: 1}; if (S.sup.bcCand.n < 2) return; } } else if (!manual && raw === S.sup.lastRaw && now - S.sup.lastAt < 1500) return;   // незнакомая этикетка — только если считана 2 раза подряд одинаково (камера иногда ошибается в цифрах)
+  if (!manual && !S.sup.view && /^\d{8,14}$/.test(String(raw).trim())) { const k = String(raw).trim(), known = S.sup.bc[k] || (S.stockBc && S.stockBc[k]); if (!known && S.stockBcN) return; if (!known) { const cd = S.sup.bcCand || {}; S.sup.bcCand = cd.k === k ? {k, n: cd.n + 1} : {k, n: 1}; if (S.sup.bcCand.n < 2) return; } } else if (!manual && raw === S.sup.lastRaw && now - S.sup.lastAt < 1500) return;   // незнакомая этикетка — только если считана 2 раза подряд одинаково (камера иногда ошибается в цифрах)
   S.sup.lastRaw = raw; S.sup.lastAt = now;
   const t = String(raw).trim(), dig = t.replace(/\D/g, ""), isBc = /^\d{8,14}$/.test(t);
   const l = S.sup.view ? S.sup.lines.find(x => x.lid === S.sup.view) : null;
@@ -1568,7 +1569,7 @@ async function loadData() {
     let r;
     try { r = await api("/app/data", {}); } catch (e) { $("s0t").textContent = "Нет связи, пробую ещё…"; await new Promise(x => setTimeout(x, 3000)); continue; }
     if (r.ok) {
-      S.stock = new Map(); const st = r.stock || {names: [], items: []};
+      S.stock = new Map(); const st = r.stock || {names: [], items: []}; S.stockBc = st.bc || {}; S.stockBcN = Object.keys(S.stockBc).length;
       for (const [c, n] of st.items || []) S.stock.set(c, st.names[n]);
       S.stockAt = r.stock_at; S.agents = r.agents || []; S.orders = r.orders || [];
       S.items = r.items || []; S.exp = (r.expenses && r.expenses.list) || []; S.owner = r.expenses && r.expenses.owner;
