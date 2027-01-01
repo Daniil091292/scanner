@@ -190,6 +190,7 @@
   <div class="p">
     <div class="tabs" style="margin-top:10px"><button id="cInc" class="hidden">Приход</button><button id="cExp" class="on">Расходы</button><button id="cRep">Вечерний отчёт</button></div>
     <div id="cIncBox" class="hidden">
+      <div id="iBan" class="card hidden" style="background:rgba(255,170,0,.16);margin-top:8px"></div>
       <div class="step">Что пришло</div>
       <div class="chips" id="iTypes"></div>
       <div class="step">Дата платежа</div>
@@ -197,8 +198,12 @@
       <div id="iForm" style="margin-top:8px"></div>
       <div id="iCheck" class="hint" style="font-size:14px"></div>
       <button class="main bigact" id="iGo" disabled>📥 Провести приход</button>
-      <div class="step" style="margin-top:18px">Последние приходы</div>
-      <div id="iList" class="hint">загружаю…</div>
+      <button class="bigact" id="iFix" style="margin-top:14px">✏️ Исправить приход</button>
+      <div id="iFixBox" class="hidden">
+        <div class="step">За какой день?</div>
+        <div id="iFixDays"></div>
+        <div id="iList" style="margin-top:8px"></div>
+      </div>
     </div>
     <div id="cExpBox">
       <div id="eDays"></div>
@@ -584,7 +589,7 @@ function done(ok, head, text) {
 const nextHandler = $("next").onclick;
 
 // ── вкладка «Заказы» (этап 2, 31.12.26): список за день, оплата, отказ, цена, убрать, возврат ──
-// Отказ = снять с проведения (решение Даниила): неоплаченный — заказ и отгрузка, оплаченный — ещё и входящий платёж.
+// Отказ = удалить свои документы (решение Даниила 01.01.27): неоплаченный — заказ и отгрузка, оплаченный — ещё и входящий.
 S.orders = []; S.dayOff = 0; S.openNum = null;
 const mskDay = off => new Intl.DateTimeFormat("en-CA", {timeZone: "Europe/Moscow"}).format(new Date(Date.now() - off * 86400000));
 const dayLabel = off => off === 0 ? "Сегодня" : off === 1 ? "Вчера" : mskDay(off).split("-").reverse().join(".");
@@ -674,18 +679,18 @@ function renderDetail() {
     bpay.onclick = () => ask(`Провести входящий платёж ${fmt(o.total)} ₽ по заказу № ${o.num} (${o.agent})? Только если деньги уже получены и ровно эта сумма. Дали меньше — не проводите, напишите Даниилу.`,
                              () => runAction({act: "pay", num: o.num}, "Провожу платёж…"));
     box.appendChild(bpay);
-    const bref = document.createElement("button"); bref.className = "bigact danger"; bref.textContent = "❌ Отказ — снять заказ с проведения";
-    bref.onclick = () => ask(`Отказ от заказа № ${o.num} (${o.agent})? Заказ и отгрузка будут сняты с проведения, товар вернётся на остаток.`,
-                             () => runAction({act: "refuse", num: o.num}, "Снимаю с проведения…"));
+    const bref = document.createElement("button"); bref.className = "bigact danger"; bref.textContent = "❌ Отказ — удалить заказ";
+    bref.onclick = () => ask(`Отказ от заказа № ${o.num} (${o.agent})? Заказ и отгрузка будут удалены из МойСклада, товар вернётся на остаток.`,
+                             () => runAction({act: "refuse", num: o.num}, "Удаляю заказ…"));
     box.appendChild(bref);
   } else if (paid) {
     const bref = document.createElement("button"); bref.className = "bigact danger"; bref.textContent = "↩️ Вернуть деньги и отменить заказ";
-    bref.onclick = () => ask(`Клиент вернул всё и получил назад ${fmt(o.total)} ₽? Входящий платёж, отгрузка и заказ № ${o.num} будут сняты с проведения, товар вернётся на остаток.`,
-                             () => runAction({act: "refuse", num: o.num}, "Снимаю с проведения…"));
+    bref.onclick = () => ask(`Клиент вернул всё и получил назад ${fmt(o.total)} ₽? Входящий платёж, отгрузка и заказ № ${o.num} будут удалены из МойСклада, товар вернётся на остаток.`,
+                             () => runAction({act: "refuse", num: o.num}, "Удаляю заказ…"));
     box.appendChild(bref);
   } else {
     const n = document.createElement("div"); n.className = "hint";
-    n.textContent = "Заказ отменён: документы в МойСкладе сняты с проведения, товар на остатке.";
+    n.textContent = "Заказ отменён, товар на остатке.";
     box.appendChild(n);
   }
 }
@@ -851,16 +856,19 @@ function renderExp() {
     c.querySelector(".pr").textContent = fmt(b.total) + " ₽";
     b.lines.forEach(l => { const d = document.createElement("div"); d.style.marginTop = "4px";
       d.textContent = `${l.item.split(" (")[0]} — ${fmt(l.amount)} ₽ «${l.note}»`; c.appendChild(d); });
-    if (b.app && canEdit(b.uid, b.day)) {
+    const ownFix = S.me === S.owner && b.grp && b.fix;          // корзины кнопки в группе — правит Даниил
+    if ((b.app && canEdit(b.uid, b.day)) || ownFix) {
       const acts = document.createElement("div"); acts.className = "acts";
       const be = document.createElement("button"); be.textContent = "✏️ Изменить";
       be.onclick = () => openExpEditor(b);
       const bc = document.createElement("button"); bc.className = "danger"; bc.textContent = "↩️ Отменить";
-      bc.onclick = () => ask(`Отменить расходы на ${fmt(b.total)} ₽ за ${dmy(b.day)}? Приёмка и платежи в МойСкладе будут сняты с проведения.`,
+      bc.onclick = () => ask(`Отменить расходы на ${fmt(b.total)} ₽ за ${dmy(b.day)}? Приёмка и платежи будут удалены из МойСклада.`,
         async () => { const r = await runJob("expcancel", {bid: b.bid}, "Отменяю…"); openCash("exp"); cashMsg(r); });
       acts.appendChild(be); acts.appendChild(bc); c.appendChild(acts);
+      if (b.grp) { const n = document.createElement("div"); n.className = "hint"; n.style.margin = "6px 0 0"; n.textContent = "внесено кнопкой в группе"; c.appendChild(n); }
     } else if (!b.app) {
-      const n = document.createElement("div"); n.className = "hint"; n.textContent = "внесено кнопкой в группе — исправить может Даниил"; c.appendChild(n);
+      const n = document.createElement("div"); n.className = "hint";
+      n.textContent = b.fix ? "внесено кнопкой в группе — исправить может Даниил" : "внесено кнопкой в группе до 01.01 — исправить только в МойСкладе"; c.appendChild(n);
     }
     box.appendChild(c);
   });
@@ -943,7 +951,7 @@ $("tabCash").onclick = () => { cashMsg(null); loadData().then(() => openCash());
 // ── 📥 Приход (только Даниил, 01.01.27): «Продал $» с калькулятором, «Пришли рубли», «Вернули депозит» ──
 // Уходит боту заданием «exp» с payload.income; бот проверяет, что это Даниил, и проводит по стандарту команды «тез».
 const INC = {tez: "💱 Продал $", rub: "💵 Пришли рубли", dep: "↩️ Вернули депозит"};
-S.inc = {type: "tez", day: mskDay(0), v: {}, pick: null, list: null, loading: false};
+S.inc = {type: "tez", day: mskDay(0), v: {}, pick: null, replace: null, fixOpen: false, fixDay: mskDay(0), dayList: null};
 const decNum = x => { const v = parseFloat(String(x ?? "").replace(/[\s\u00a0]/g, "").replace(",", ".")); return isFinite(v) ? v : NaN; };
 const fmt2 = x => x.toLocaleString("ru-RU", {maximumFractionDigits: 4});
 function renderInc() {
@@ -971,8 +979,59 @@ function renderInc() {
     field("rub", "Сумма, ₽", "напр. 95000", true);
     field("note", S.inc.type === "rub" ? "От кого / за что" : "Кто вернул депозит", S.inc.type === "rub" ? "напр. Йос вернул долг" : "напр. Ozon", false);
   }
-  checkInc(); renderIncList();
+  const ban = $("iBan"), r = S.inc.replace;
+  ban.classList.toggle("hidden", !r); ban.innerHTML = "";
+  if (r) {
+    const t = document.createElement("div"); t.textContent = `Изменяете приход № ${r.n} от ${dmy(r.day)} на ${fmt(r.sum)} ₽ («${r.d}»). Старый будет удалён, новый проведён.`;
+    const x = document.createElement("button"); x.className = "link"; x.textContent = "✖ Не изменять";
+    x.onclick = () => { S.inc.replace = null; S.inc.v = {}; S.inc.pick = null; S.inc.day = mskDay(0); renderInc(); };
+    ban.append(t, x);
+  }
+  $("iGo").textContent = r ? "💾 Сохранить изменения" : "📥 Провести приход";
+  checkInc(); renderFix();
 }
+function renderFix() {
+  $("iFix").classList.toggle("hidden", !!S.inc.replace);
+  $("iFixBox").classList.toggle("hidden", !S.inc.fixOpen || !!S.inc.replace);
+  $("iFix").textContent = S.inc.fixOpen ? "▲ Скрыть исправление" : "✏️ Исправить приход";
+  if (!S.inc.fixOpen || S.inc.replace) return;
+  datePick($("iFixDays"), S.inc.fixDay, mskDay(400), v => { S.inc.fixDay = v; S.inc.dayList = null; renderFix(); });
+  loadFixDay();
+}
+async function loadFixDay() {
+  const box = $("iList"), day = S.inc.fixDay;
+  if (S.inc.dayList && S.inc.dayList.day === day) return drawFix();
+  box.innerHTML = ""; const w = document.createElement("div"); w.className = "hint"; w.textContent = `загружаю приходы за ${dmy(day)}…`; box.appendChild(w);
+  const res = await runJob("exp", {inc_day: day}, "", true);
+  if (S.inc.fixDay !== day) return;
+  if (!res || !res.ok) { box.textContent = "Не загрузилось: " + ((res && res.text) || ""); return; }
+  S.inc.dayList = {day, list: res.list || []}; drawFix();
+}
+function drawFix() {
+  const box = $("iList"), L = S.inc.dayList.list; box.innerHTML = "";
+  if (!L.length) { const h = document.createElement("div"); h.className = "hint";
+    h.textContent = `За ${dmy(S.inc.dayList.day)} приходов нет (оплаты заказов — во вкладке «📋 Заказы»).`; box.appendChild(h); return; }
+  L.forEach(x => {
+    const c = document.createElement("div"); c.className = "line";
+    c.innerHTML = `<div class="hd"><div></div><div class="pr"></div></div>`;
+    c.querySelector(".hd div").textContent = `№ ${x.n} · ${x.d}`; c.querySelector(".pr").textContent = fmt(x.sum) + " ₽";
+    const acts = document.createElement("div"); acts.className = "acts";
+    const be = document.createElement("button"); be.textContent = "✏️ Изменить"; be.onclick = () => startIncEdit(x);
+    const bd = document.createElement("button"); bd.className = "danger"; bd.textContent = "🗑 Удалить";
+    bd.onclick = () => ask(`Удалить приход № ${x.n} на ${fmt(x.sum)} ₽ от ${dmy(x.day)}?` + (x.type === "tez" ? " Строка в «Сводной» тоже уберётся." : ""),
+      async () => { const r = await runJob("exp", {inc_del: x.id}, "Удаляю приход…"); S.inc.dayList = null; openCash("inc"); cashMsg(r); });
+    acts.append(be, bd); c.appendChild(acts);
+    if (!x.bot) { const n = document.createElement("div"); n.className = "hint"; n.style.margin = "6px 0 0";
+      n.textContent = "Внесён не через бота — удалить его бот не может, снимет с проведения."; c.appendChild(n); }
+    box.appendChild(c);
+  });
+}
+function startIncEdit(x) {
+  S.inc.replace = x; S.inc.type = x.type; S.inc.day = x.day; S.inc.pick = null;
+  S.inc.v = x.type === "tez" ? {usdt: String(x.usdt), rate: String(x.rate), own: String(x.rub)} : {rub: String(x.rub), note: x.note || ""};
+  renderInc(); window.scrollTo(0, 0);
+}
+$("iFix").onclick = () => { S.inc.fixOpen = !S.inc.fixOpen; renderFix(); };
 function incExact() { const u = decNum(S.inc.v.usdt), r = decNum(S.inc.v.rate); return u > 0 && r > 0 ? Math.round(u * r * 100) / 100 : null; }
 function incOpts() {
   const o = $("iOpt"); if (!o) return;
@@ -1003,32 +1062,18 @@ function checkInc() {
   c.textContent = msg; c.style.color = bad ? "var(--bad)" : ok ? "var(--ok)" : "";
   $("iGo").disabled = !ok; return ok;
 }
-async function renderIncList(force) {
-  const box = $("iList");
-  const draw = () => {
-    box.innerHTML = ""; const L = S.inc.list || [];
-    if (!L.length) { box.textContent = "Пока нет."; return; }
-    L.forEach(x => { const r = document.createElement("div"); r.className = "irow"; const a = document.createElement("span"), b = document.createElement("b");
-      a.textContent = `${ddmm(x.day)} · ${x.d || "№ " + x.n}`; b.textContent = fmt(x.sum) + " ₽"; r.append(a, b); box.appendChild(r); });
-  };
-  if (S.inc.list && !force) return draw();
-  if (S.inc.loading) return;
-  S.inc.loading = true; box.textContent = "загружаю…";
-  const res = await runJob("exp", {inc_list: 1}, "", true);
-  S.inc.loading = false;
-  if (!res || !res.ok) { box.textContent = "Не загрузилось: " + ((res && res.text) || ""); return; }
-  S.inc.list = res.list || []; draw();
-}
 $("iGo").onclick = () => {
   if (!checkInc()) return;
   const t = S.inc.type, day = S.inc.day, rub = Math.round(incRub() * 100) / 100;
   const inc = t === "tez" ? {type: t, day, usdt: decNum(S.inc.v.usdt), rate: decNum(S.inc.v.rate), rub}
                           : {type: t, day, rub, note: String(S.inc.v.note).trim()};
-  const q = t === "tez" ? `Провести: продал ${fmt2(inc.usdt)} $ по курсу ${S.inc.v.rate} → ${fmt(rub)} ₽, датой ${dmy(day)}?`
-                        : `Провести входящий платёж ${fmt(rub)} ₽ датой ${dmy(day)}: «${t === "dep" ? "Возврат депозита: " : ""}${inc.note}»?`;
+  const old = S.inc.replace;
+  if (old) inc.replace = old.id;
+  const q = (old ? `Изменить приход № ${old.n}: ` : "Провести: ") + (t === "tez" ? `продал ${fmt2(inc.usdt)} $ по курсу ${S.inc.v.rate} → ${fmt(rub)} ₽, датой ${dmy(day)}?`
+                        : `входящий платёж ${fmt(rub)} ₽ датой ${dmy(day)}: «${t === "dep" ? "Возврат депозита: " : ""}${inc.note}»?`);
   ask(q, async () => {
-    const r = await runJob("exp", {income: inc}, "Вношу приход в МойСклад…");
-    if (r.ok) { S.inc.v = {}; S.inc.pick = null; S.inc.list = null; }
+    const r = await runJob("exp", {income: inc}, old ? "Исправляю приход…" : "Вношу приход в МойСклад…");
+    if (r.ok) { S.inc.v = {}; S.inc.pick = null; S.inc.replace = null; S.inc.dayList = null; S.inc.day = mskDay(0); }
     openCash("inc"); cashMsg(r);
   });
 };
