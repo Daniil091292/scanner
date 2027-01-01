@@ -92,8 +92,8 @@
   .chips { display: flex; gap: 6px; margin: 8px 0; flex-wrap: wrap; }
   .chips button { padding: 8px 12px; font-size: 14px; }
   .chips button.on { background: var(--btn); color: var(--btnfg); }
-  .ilist { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 6px 0; }
-  .item { padding: 10px; border-radius: 10px; background: var(--card); font-size: 14px; line-height: 1.25; cursor: pointer; }
+  .ilist { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 6px 0; }
+  .item { min-width: 0; padding: 10px; border-radius: 10px; background: var(--card); font-size: 14px; line-height: 1.25; cursor: pointer; }
   .item b { display: block; }
   .item.on { background: var(--btn); color: var(--btnfg); }
   .item small { display: block; color: var(--hint); font-size: 11px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -737,7 +737,7 @@ function datePick(box, iso, min, cb) {
   box.innerHTML = "";
   const lab = document.createElement("label");
   lab.style.cssText = "position:relative;display:inline-block;padding:8px 14px;border-radius:10px;background:var(--btn);color:var(--btnfg);font-weight:600;font-size:15px;overflow:hidden";
-  lab.textContent = "📅 " + dmy(iso) + (iso === max ? " · сегодня" : iso === mskDay(1) ? " · вчера" : "") + " ▾";
+  lab.textContent = "📅 " + dmy(iso) + " ▾";
   const inp = document.createElement("input"); inp.type = "date"; inp.value = iso; inp.max = max; if (min) inp.min = min;
   inp.style.cssText = "position:absolute;inset:0;opacity:0;width:100%;height:100%;padding:0;margin:0;border:0;font-size:16px";
   inp.onclick = () => { try { inp.showPicker(); } catch (e) {} };
