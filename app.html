@@ -526,12 +526,12 @@ $("manual").onkeydown = e => { if (e.key === "Enter") $("addm").onclick(); };
 
 // ── камера (ZXing-C++ wasm, как в сканере) ──
 const video = $("video"), aim = $("aim"), tools = $("tools");
-const AIM_H = 0.30;
+const AIM_H = 0.30, aimH = () => (S.step === 10 && S.sup && !S.sup.view) ? 0.45 : AIM_H;   // этикетки приёмки — рамка выше
 let track = null, reader = null, busy = false, camOn = false, ticking = false, fmOk = true;   // fmOk: список форматов принят
 function placeAim() {
   const vw = video.videoWidth, vh = video.videoHeight, ew = video.clientWidth, eh = video.clientHeight;
   if (!vw || !vh) return;
-  const sc = Math.max(ew / vw, eh / vh), h = vh * AIM_H * sc;
+  const sc = Math.max(ew / vw, eh / vh), h = vh * aimH() * sc;
   aim.style.top = ((eh - h) / 2) + "px"; aim.style.height = h + "px";
 }
 function addTools() {
@@ -558,15 +558,15 @@ async function tick() {
   if (!busy && video.readyState >= 2 && reader) {
     busy = true;
     try {
-      const vw = video.videoWidth, vh = video.videoHeight;
-      const w = Math.round(vw * 0.95), h = Math.round(vh * AIM_H), x = Math.round((vw - w) / 2), y = Math.round((vh - h) / 2);
+      const vw = video.videoWidth, vh = video.videoHeight; if (!vw || !vh) throw 0;   // кадр ещё пустой — пропускаем, без последствий
+      const w = Math.round(vw * 0.95), h = Math.round(vh * aimH()), x = Math.round((vw - w) / 2), y = Math.round((vh - h) / 2);
       canvas.width = w; canvas.height = h;
       c2.drawImage(video, x, y, w, h, 0, 0, w, h);
       const img = c2.getImageData(0, 0, w, h), opt = {tryHarder: true, maxNumberOfSymbols: 4};
-      if (fmOk) opt.formats = ["Code128", "Code39", "Code93", "DataMatrix", "QRCode", "EAN-13", "EAN-8", "UPC-A"];
-      const res = await reader(img, opt);
+      if (fmOk) opt.formats = (S.step === 10 && S.sup && !S.sup.view) ? ["EAN-13", "EAN-8", "UPC-A"] : ["Code128", "Code39", "Code93", "DataMatrix", "QRCode", "EAN-13", "EAN-8", "UPC-A"];
+      let res; try { res = await reader(img, opt); } catch (e) { if (!opt.formats) throw e; delete opt.formats; res = await reader(img, opt); fmOk = false; }
       for (const r of res || []) if (r.text && (r.isValid === undefined || r.isValid)) (S.step === 10 ? supCode(r.text) : addCode(r.text, false));
-    } catch (e) { fmOk = false; }
+    } catch (e) {}
     busy = false;
   }
   setTimeout(tick, 120);
@@ -1249,7 +1249,7 @@ function askYN(text, yes, no) {
 function supSay(t, cls) { const m = $("pMsg"); m.textContent = t; m.style.background = cls === "bad" ? "rgba(221,51,51,.13)" : cls === "ok" ? "rgba(31,157,85,.15)" : ""; }
 function supCam() {
   $("pCamSlot").classList.toggle("hidden", !supScanning());
-  if (supScanning()) { $("pCamSlot").appendChild($("cam")); startCam(); } else if (S.step === 10) stopCam();
+  if (supScanning()) { if ($("cam").parentNode !== $("pCamSlot")) $("pCamSlot").appendChild($("cam")); startCam(); setTimeout(placeAim, 50); } else if (S.step === 10) stopCam();
 }
 function openSup() { show(10); supLoad(); supRender(); }
 function supStage(n) { S.sup.stage = n; supSave(); supRender(); window.scrollTo(0, 0); }
@@ -1374,7 +1374,7 @@ async function supBarcode(code) {
 function supCode(raw, manual) {
   if (!(manual ? S.step === 10 && S.sup.stage === 2 && !S.sup.fix : supScanning())) return;
   const now = Date.now();
-  if (!manual && raw === S.sup.lastRaw && now - S.sup.lastAt < 1500) return;
+  if (!manual && !S.sup.view && /^\d{8,14}$/.test(String(raw).trim())) { const k = String(raw).trim(); if (!S.sup.bc[k]) { const cd = S.sup.bcCand || {}; S.sup.bcCand = cd.k === k ? {k, n: cd.n + 1} : {k, n: 1}; if (S.sup.bcCand.n < 2) return; } } else if (!manual && raw === S.sup.lastRaw && now - S.sup.lastAt < 1500) return;   // незнакомая этикетка — только если считана 2 раза подряд одинаково (камера иногда ошибается в цифрах)
   S.sup.lastRaw = raw; S.sup.lastAt = now;
   const t = String(raw).trim(), dig = t.replace(/\D/g, ""), isBc = /^\d{8,14}$/.test(t);
   const l = S.sup.view ? S.sup.lines.find(x => x.lid === S.sup.view) : null;
