@@ -271,7 +271,7 @@
       </div>
       <div id="pS4" class="hidden">
         <div id="pSum"></div>
-        <div class="step">Оплата поставщику</div>
+        <div class="step">Оплата поставщику (не обязательно)</div>
         <div class="iopt" id="pPay"></div>
         <div id="pPayHint" class="hint"></div>
         <div id="pErr" class="card hidden" style="background:rgba(221,51,51,.13);white-space:pre-line"></div>
@@ -1367,12 +1367,12 @@ function supRenderCheck() {
     a.textContent = `${supShort(l.name)} · ${l.imeis.length} шт × ${fmt(p)}`; b.textContent = fmt(s) + " ₽"; r.append(a, b); box.appendChild(r); });
   const t = document.createElement("div"); t.className = "tot"; t.textContent = `Итого: ${n} шт на ${fmt(tot)} ₽`; box.appendChild(t);
   const pp = $("pPay"); pp.innerHTML = "";
-  [[false, "Уже оплачено — без платежа"], [true, `Создать платёж на ${fmt(tot)} ₽`]].forEach(([v, txt]) => {
-    const b = document.createElement("button"); b.textContent = txt; b.className = S.sup.pay === v ? "on" : "";
-    b.onclick = () => { S.sup.pay = v; supRender(); }; pp.appendChild(b); });
-  $("pPayHint").textContent = S.sup.pay === null ? "Выберите вариант — без выбора провести нельзя."
-    : S.sup.pay ? "Исходящий на всю сумму, привязан к приёмке, статья «Закупка товаров», «Оплата по накладной № …»." : "В МойСкладе будет только приёмка.";
-  $("pGo").disabled = S.sup.pay === null;
+  const pb = document.createElement("button"); pb.style.gridColumn = "1 / -1"; pb.className = S.sup.pay ? "on" : "";
+    pb.textContent = (S.sup.pay ? "☑️" : "⬜️") + ` Сразу создать платёж на ${fmt(tot)} ₽`;
+    pb.onclick = () => { S.sup.pay = !S.sup.pay; supRender(); }; pp.appendChild(pb);
+  $("pPayHint").textContent = S.sup.pay ? "Исходящий на всю сумму, привязан к приёмке, статья «Закупка товаров», «Оплата по накладной № …»."
+    : "Не обязательно. Платёж можно создать позже: «Исправить» → приёмка → «💸 Создать платёж».";
+  $("pGo").disabled = false;
   S.sup.total = tot;
 }
 $("pAgent").oninput = e => { S.sup.agent = e.target.value; supSave(); $("pNext1").disabled = !S.sup.agent.trim();
@@ -1396,7 +1396,7 @@ $("pBack4").onclick = () => supStage(3);
 $("pGo").onclick = () => {
   const L = S.sup.lines.filter(l => l.imeis.length);
   ask(`Провести приёмку: ${S.sup.agent.trim()}, ${supCount()} шт на ${fmt(S.sup.total)} ₽, датой ${dmy(S.sup.day)}` + (S.sup.pay ? `, с платежом на ${fmt(S.sup.total)} ₽?` : ", без платежа?"), async () => {
-    const r = await runJob("exp", {sup_create: {agent: S.sup.agent.trim(), day: S.sup.day, pay: S.sup.pay, cid: S.sup.cid,
+    const r = await runJob("exp", {sup_create: {agent: S.sup.agent.trim(), day: S.sup.day, pay: !!S.sup.pay, cid: S.sup.cid,
       lines: L.map(l => ({product: l.product, name: l.name, price: parsePrice(l.price), imeis: l.imeis}))}}, "Провожу приёмку в МойСклад…");
     if (r.ok) { supClear(); supSave(); S.sup.stage = 5; $("pResT").textContent = r.text; supRender(); }
     else { $("pErr").textContent = r.text || "Ошибка"; $("pErr").classList.remove("hidden"); }
