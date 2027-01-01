@@ -1278,7 +1278,7 @@ function supRender() {
   lk.onclick = () => { row.classList.toggle("hidden"); if (!row.classList.contains("hidden")) $("pManual").focus(); };
   const hd = document.createElement("div"); hd.id = "pHead"; $("pS2").prepend(hd);
 })();
-S.sup.view = null; S.sup.scanImei = false; S.sup.pend = {}; S.sup.bcBad = {};
+(() => { ["pBack2", "pBack3", "pBack4", "oBack", "eBack"].forEach(id => $(id).className = "bigact"); $("s7").querySelector(".p").appendChild($("oBack")); $("oBack").textContent = "← Назад ко всем заказам"; $("s9").querySelector(".p").appendChild($("eBack")); const f = $("foot"); f.style.flexDirection = "column"; f.appendChild($("back")); $("back").textContent = "← Назад"; $("back").style.flex = "none"; $("next").style.flex = "none"; document.body.style.paddingBottom = "170px"; })(); S.sup.view = null; S.sup.scanImei = false; S.sup.pend = {}; S.sup.bcBad = {};   // кнопки «Назад» — большие, внизу (Даниил 01.01.27)
 const SUP_HINT_LIST = "Наводите на штрихкоды этикеток подряд — модели появятся списком. Потом нажмите на модель → «📷 Добавить IMEI».";
 function supToList() { S.sup.view = null; S.sup.scanImei = false; supSay(SUP_HINT_LIST); supRender(); window.scrollTo(0, 0); }
 function supRenderScan() {
@@ -1289,7 +1289,7 @@ function supRenderScan() {
   $("pManual").placeholder = l ? "IMEI / серийный номер" : "штрихкод этикетки";
   const nb = $("pNext2"); $("pBack2").classList.toggle("hidden", !!l);
   if (l) {
-    const bk = document.createElement("button"); bk.className = "link"; bk.textContent = "← Все модели"; bk.onclick = supToList; hd.appendChild(bk);
+    // назад — кнопкой «Готово — к списку моделей» внизу
     const c = document.createElement("div"); c.className = "card";
     c.innerHTML = `<b style="display:block;font-size:16px"></b><div class="hint" style="margin:2px 0 0"></div>`;
     c.querySelector("b").textContent = supShort(l.name);
@@ -1484,8 +1484,8 @@ function supDetail(x, box) {
   const ed = supCanEdit(x), n = x.lines.reduce((s, l) => s + l.imeis.length, 0);
   const act = async (payload, busyT, gone) => { const r = await runJob("exp", payload, busyT); if (r.ok && gone) S.sup.openNum = null;
     S.sup.fixList = null; await supFixRender(); supFixMsg(r); window.scrollTo(0, 0); };
-  const back = document.createElement("button"); back.className = "link"; back.textContent = "← Все приёмки за " + dmy(x.day);
-  back.onclick = () => { S.sup.openNum = null; supFixMsg(null); supFixRender(); }; box.appendChild(back);
+  // кнопка «Назад ко всем приёмкам» — внизу карточки
+  // (добавляется в конце supDetail)
   const h = document.createElement("div"); h.className = "card";
   h.innerHTML = `<b style="display:block;font-size:17px"></b><div class="hint" style="margin:2px 0 0"></div>`;
   h.querySelector("b").textContent = `№ ${x.num} от ${dmy(x.day)} · ${x.agent}`;
@@ -1534,7 +1534,7 @@ function supDetail(x, box) {
     b3.onclick = () => ask(`Удалить приёмку № ${x.num} (${x.agent}, ${n} шт)?` + (x.pay ? " Платёж поставщику тоже удалится." : ""), () => act({sup_del: {num: x.num}}, "Удаляю приёмку…", true));
     box.appendChild(b3);
   } else { const h2 = document.createElement("div"); h2.className = "hint"; h2.style.marginTop = "8px";
-    h2.textContent = "Исправить может автор в день проведения и на следующий, позже — Даниил."; box.appendChild(h2); }
+    h2.textContent = "Исправить может автор в день проведения и на следующий, позже — Даниил."; box.appendChild(h2); } const back = document.createElement("button"); back.className = "bigact"; back.textContent = "← Назад ко всем приёмкам"; back.onclick = () => { S.sup.openNum = null; supFixMsg(null); supFixRender(); window.scrollTo(0, 0); }; box.appendChild(back);
 }
 
 // ── загрузка ──
