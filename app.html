@@ -335,7 +335,7 @@ function shortName(n) {
           .replace(/\s*\+\s*eSim/ig, "").replace(/Playstation/ig, "PS").trim();
 }
 const modelKey = n => String(n || "").replace(/\s*\/\s*\S+\s*$/, "").trim().toLowerCase();
-const fmt = x => Math.round(x).toLocaleString("ru-RU").replace(/,/g, " ");
+const fmt = x => String(Math.round(x)).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
 function parsePrice(s) {
   s = String(s || "").toLowerCase().replace(/\s|\u00a0/g, "");
   if (!s) return NaN;
@@ -1010,8 +1010,8 @@ $("tabCash").onclick = () => { cashMsg(null); loadData().then(() => openCash());
 // Уходит боту заданием «exp» с payload.income; бот проверяет, что это Даниил, и проводит по стандарту команды «тез».
 const INC = {tez: "💱 Продал $", rub: "💵 Пришли рубли", dep: "↩️ Вернули депозит"};
 S.inc = {type: "tez", day: mskDay(0), v: {}, pick: null, replace: null, fixOpen: false, fixDay: mskDay(0), dayList: null};
-const decNum = x => { const v = parseFloat(String(x ?? "").replace(/[\s\u00a0]/g, "").replace(",", ".")); return isFinite(v) ? v : NaN; };
-const fmt2 = x => x.toLocaleString("ru-RU", {maximumFractionDigits: 4});
+const decNum = x => { let s = String(x ?? "").replace(/[\s\u00a0]/g, ""); if (/^\d{1,3}(\.\d{3})+(,\d*)?$/.test(s)) s = s.replace(/\./g, ""); const v = parseFloat(s.replace(",", ".")); return isFinite(v) ? v : NaN; };
+const fmt2 = x => { const [a, b] = String(+(+x).toFixed(4)).split("."); return a.replace(/\B(?=(\d{3})+(?!\d))/g, ".") + (b ? "," + b : ""); };
 function renderInc() {
   const it = $("iTypes"); it.innerHTML = "";
   Object.entries(INC).forEach(([k, t]) => { const b = document.createElement("button"); b.textContent = t; b.className = S.inc.type === k ? "on" : "";
@@ -1094,7 +1094,7 @@ function incExact() { const u = decNum(S.inc.v.usdt), r = decNum(S.inc.v.rate); 
 function incOpts() {
   const o = $("iOpt"); if (!o) return;
   o.innerHTML = ""; const ex = incExact();
-  $("iExact").textContent = ex ? `Точно: ${fmt2(decNum(S.inc.v.usdt))} $ × ${S.inc.v.rate} = ${ex.toLocaleString("ru-RU", {minimumFractionDigits: 2, maximumFractionDigits: 2})} ₽`
+  $("iExact").textContent = ex ? `Точно: ${fmt2(decNum(S.inc.v.usdt))} $ × ${S.inc.v.rate} = ${(c => fmt(Math.floor(c / 100)) + "," + String(c % 100).padStart(2, "0"))(Math.round(ex * 100))} ₽`
                                : "Впишите $ и курс — посчитаю рубли.";
   if (!ex) return;
   const lo = Math.floor(ex / 100) * 100, hi = Math.ceil(ex / 100) * 100;
@@ -1234,7 +1234,7 @@ function supLoad() {
 }
 function supClear() { try { localStorage.removeItem(SUP_KEY); } catch (e) {}
   Object.assign(S.sup, {stage: 1, agent: "", day: mskDay(0), lines: [], cur: null, ask: null, pay: null, cid: "", target: null}); }
-const supScanning = () => S.step === 10 && !S.sup.fix && S.sup.stage === 2 && (!S.sup.view || S.sup.scanImei);
+const supScanning = () => S.step === 10 && !S.sup.fix && S.sup.stage === 2 && (S.sup.view ? S.sup.scanImei : S.sup.scanBc);
 const supCount = () => S.sup.lines.reduce((s, l) => s + l.imeis.length, 0);
 const supShort = n => shortName(n).replace(/^iPhone\s+/i, "");
 function supSay(t, cls) { const m = $("pMsg"); m.textContent = t; m.style.background = cls === "bad" ? "rgba(221,51,51,.13)" : cls === "ok" ? "rgba(31,157,85,.15)" : ""; }
@@ -1278,9 +1278,9 @@ function supRender() {
   lk.onclick = () => { row.classList.toggle("hidden"); if (!row.classList.contains("hidden")) $("pManual").focus(); };
   const hd = document.createElement("div"); hd.id = "pHead"; $("pS2").prepend(hd);
 })();
-(() => { ["pBack2", "pBack3", "pBack4", "oBack", "eBack"].forEach(id => $(id).className = "bigact"); $("s7").querySelector(".p").appendChild($("oBack")); $("oBack").textContent = "← Назад ко всем заказам"; $("s9").querySelector(".p").appendChild($("eBack")); const f = $("foot"); f.style.flexDirection = "column"; f.appendChild($("back")); $("back").textContent = "← Назад"; $("back").style.flex = "none"; $("next").style.flex = "none"; document.body.style.paddingBottom = "170px"; })(); S.sup.view = null; S.sup.scanImei = false; S.sup.pend = {}; S.sup.bcBad = {};   // кнопки «Назад» — большие, внизу (Даниил 01.01.27)
-const SUP_HINT_LIST = "Наводите на штрихкоды этикеток подряд — модели появятся списком. Потом нажмите на модель → «📷 Добавить IMEI».";
-function supToList() { S.sup.view = null; S.sup.scanImei = false; supSay(SUP_HINT_LIST); supRender(); window.scrollTo(0, 0); }
+(() => { ["pBack2", "pBack3", "pBack4", "oBack", "eBack"].forEach(id => $(id).className = "bigact"); $("s7").querySelector(".p").appendChild($("oBack")); $("oBack").textContent = "← Назад ко всем заказам"; $("s9").querySelector(".p").appendChild($("eBack")); const f = $("foot"); f.style.flexDirection = "column"; f.appendChild($("back")); $("back").textContent = "← Назад"; $("back").style.flex = "none"; $("next").style.flex = "none"; document.body.style.paddingBottom = "170px"; })(); S.sup.view = null; S.sup.scanImei = false; S.sup.scanBc = false; S.sup.pend = {}; S.sup.bcBad = {};   // кнопки «Назад» — большие, внизу (Даниил 01.01.27)
+const SUP_HINT_LIST = "Нажмите «📷 Сканировать баркод» и наводите на штрихкоды этикеток — модели появятся списком. Потом нажмите на модель → «📷 Добавить IMEI».";
+function supToList() { S.sup.view = null; S.sup.scanImei = false; S.sup.scanBc = false; supSay(SUP_HINT_LIST); supRender(); window.scrollTo(0, 0); }
 function supRenderScan() {
   let v = S.sup.view, l = v ? S.sup.lines.find(x => x.product === v) : null;
   if (v && !l) { S.sup.view = v = null; S.sup.scanImei = false; }
@@ -1298,6 +1298,8 @@ function supRenderScan() {
     if (!S.sup.scanImei) { const ab = document.createElement("button"); ab.className = "main bigact"; ab.style.marginBottom = "10px"; ab.textContent = "📷 Добавить IMEI";
       ab.onclick = () => { S.sup.scanImei = true; supSay("Сканируйте IMEI1 подряд (IMEI2 закройте пальцем), у PS5 — серийный номер.", "ok"); supRender(); };
       hd.appendChild(ab); }
+    else { const sb = document.createElement("button"); sb.className = "bigact"; sb.style.marginBottom = "10px"; sb.textContent = "⏹ Закрыть сканер";
+      sb.onclick = () => { S.sup.scanImei = false; supSay("Сканер закрыт."); supRender(); }; hd.appendChild(sb); }
     if (l.imeis.length) {
       const lc = document.createElement("div"); lc.className = "line";
       l.imeis.slice().reverse().forEach(i => {
@@ -1310,6 +1312,10 @@ function supRenderScan() {
     nb.disabled = false; nb.textContent = "✅ Готово — к списку моделей";
     return;
   }
+  { const sb = document.createElement("button"); sb.style.marginBottom = "10px";   // сканер только по кнопке (Даниил 01.01.27)
+    sb.className = S.sup.scanBc ? "bigact" : "main bigact"; sb.textContent = S.sup.scanBc ? "⏹ Закрыть сканер" : "📷 Сканировать баркод";
+    sb.onclick = () => { S.sup.scanBc = !S.sup.scanBc; supSay(S.sup.scanBc ? "Наводите на штрихкоды этикеток — модели появятся списком." : SUP_HINT_LIST, S.sup.scanBc ? "ok" : ""); supRender(); };
+    hd.appendChild(sb); }
   if (!S.sup.lines.length) { const h = document.createElement("div"); h.className = "hint"; h.textContent = "Пока ни одной модели."; box.appendChild(h); }
   S.sup.lines.forEach(m => {
     const c = document.createElement("div"); c.className = "line"; c.style.cursor = "pointer";
@@ -1322,7 +1328,7 @@ function supRenderScan() {
       if (m.imeis.length) ask(`Убрать ${supShort(m.name)} и ${m.imeis.length} IMEI из приёмки?`, rm); else rm(); };
     const ar = document.createElement("span"); ar.textContent = "›"; ar.style.cssText = "font-size:22px;color:var(--hint)";
     c.querySelector(".row").append(x, ar);
-    c.onclick = () => { S.sup.view = m.product; S.sup.scanImei = false; supSay("Нажмите «📷 Добавить IMEI» и сканируйте подряд."); supRender(); window.scrollTo(0, 0); };
+    c.onclick = () => { S.sup.view = m.product; S.sup.scanImei = false; S.sup.scanBc = false; supSay("Нажмите «📷 Добавить IMEI» и сканируйте подряд."); supRender(); window.scrollTo(0, 0); };
     box.appendChild(c);
   });
   const n = supCount();
@@ -1408,7 +1414,7 @@ $("pAgent").oninput = e => { S.sup.agent = e.target.value; supSave(); $("pNext1"
   const q = S.sup.agent.trim().toLowerCase(), box = $("pSugg"); box.innerHTML = "";
   (q ? S.agents.filter(a => a.toLowerCase().includes(q) && a.toLowerCase() !== q) : S.agents).slice(0, 8).forEach(a => {
     const b = document.createElement("button"); b.textContent = a; b.onclick = () => { S.sup.agent = a; supSave(); supRender(); }; box.appendChild(b); }); };
-$("pNext1").onclick = () => { if (!S.sup.cid) S.sup.cid = Date.now().toString(36) + Math.random().toString(36).slice(2, 8); S.sup.view = null; S.sup.scanImei = false; supSay(SUP_HINT_LIST); supStage(2); };
+$("pNext1").onclick = () => { if (!S.sup.cid) S.sup.cid = Date.now().toString(36) + Math.random().toString(36).slice(2, 8); S.sup.view = null; S.sup.scanImei = false; S.sup.scanBc = false; supSay(SUP_HINT_LIST); supStage(2); };
 $("pAddm").onclick = () => { const v = $("pManual").value.trim(); if (v) { supCode(v, true); $("pManual").value = ""; } };
 $("pManual").onkeydown = e => { if (e.key === "Enter") $("pAddm").onclick(); };
 $("pBack2").onclick = () => S.sup.view ? supToList() : supStage(S.sup.target ? 2 : 1);
@@ -1451,7 +1457,7 @@ $("tabSup").onclick = () => { loadData().then(() => openSup()); };
 function supFixMsg(r) { const m = $("pFixMsg"); m.classList.toggle("hidden", !r); if (!r) return;
   m.textContent = r.text || ""; m.style.background = r.ok ? "rgba(31,157,85,.15)" : "rgba(221,51,51,.13)"; }
 const supCanEdit = x => S.me === S.owner || (x.uid === S.me && (x.cday || x.day) >= mskDay(1));
-// Исправить: короткий список за день → касание → карточка приёмки (просьба Даниила 01.01.27)
+(() => { const grp = d => d.replace(/\B(?=(\d{3})+(?!\d))/g, "."); const skip = el => !el || el.tagName !== "INPUT" || el.inputMode !== "decimal" || (el.previousElementSibling && el.previousElementSibling.textContent === "Курс"); const form = v => { v = String(v || "").replace(/\s|\u00a0/g, ""); const m = v.match(/[кk]$/i); if (m) v = v.slice(0, -1); const i = v.indexOf(","); const a = (i < 0 ? v : v.slice(0, i)).replace(/\D/g, ""), b = i < 0 ? null : v.slice(i + 1).replace(/\D/g, ""); return grp(a) + (b === null ? "" : "," + b) + (m ? m[0] : ""); }; const apply = el => { if (skip(el) || !el.value) return; const pos = el.selectionStart ?? el.value.length, before = el.value.slice(0, pos).replace(/[^\dкk,]/gi, "").length, nv = form(el.value); if (nv === el.value) return; el.value = nv; let k = 0, c = 0; while (c < nv.length && k < before) { if (/[\dкk,]/i.test(nv[c])) k++; c++; } try { if (document.activeElement === el) el.setSelectionRange(c, c); } catch (e) {} }; document.addEventListener("beforeinput", e => { if (!skip(e.target) && e.data === ".") { e.preventDefault(); const el = e.target, p0 = el.selectionStart, p1 = el.selectionEnd; if (!el.value.includes(",")) { el.value = el.value.slice(0, p0) + "," + el.value.slice(p1); el.setSelectionRange(p0 + 1, p0 + 1); el.dispatchEvent(new Event("input", {bubbles: true})); } } }, true); document.addEventListener("input", e => apply(e.target), true); const scan = () => document.querySelectorAll('input[inputmode="decimal"]').forEach(el => { if (el.placeholder) el.placeholder = el.placeholder.replace(/\d{1,3}(?: \d{3})+|\d{4,}/g, t => grp(t.replace(/ /g, ""))); if (document.activeElement !== el) apply(el); }); new MutationObserver(scan).observe(document.body, {childList: true, subtree: true}); scan(); })();   // суммы с точками: 120.000, 1.300.000 — при вводе и везде на экране (Даниил 01.01.27)
 function supOpen(num, day) { S.sup.fix = true; S.sup.fixDay = day || S.sup.fixDay; S.sup.openNum = num; S.sup.fixList = null; supFixMsg(null); supRender(); window.scrollTo(0, 0); }
 async function supFixRender() {
   const day = S.sup.fixDay, box = $("pFixList"), det = !!S.sup.openNum;
@@ -1518,7 +1524,7 @@ function supDetail(x, box) {
   });
   if (ed) { const b1 = document.createElement("button"); b1.className = "bigact"; b1.textContent = "➕ Досканировать";
     b1.onclick = () => { supClear(); S.sup.target = {num: x.num, agent: x.agent, products: x.lines.map(l => l.product)};
-      S.sup.agent = x.agent; S.sup.fix = false; S.sup.openNum = null; S.sup.stage = 2; S.sup.view = null; S.sup.scanImei = false; supSay(SUP_HINT_LIST); supSave(); supRender(); };
+      S.sup.agent = x.agent; S.sup.fix = false; S.sup.openNum = null; S.sup.stage = 2; S.sup.view = null; S.sup.scanImei = false; S.sup.scanBc = false; supSay(SUP_HINT_LIST); supSave(); supRender(); };
     box.appendChild(b1); }
   const pc = document.createElement("div"); pc.className = "card"; pc.style.marginTop = "12px";
   pc.innerHTML = `<b style="display:block">Платёж поставщику</b><div class="hint" style="margin:2px 0 0"></div>`;
