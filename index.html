@@ -48,7 +48,7 @@
 const tg = window.Telegram && Telegram.WebApp;
 // Кнопка «📱 Приложение заказов» открывает эту же мини-апп с ?startapp=app → переходим в приложение заказов.
 const GO_APP = !!(tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param === "app");
-if (GO_APP) location.replace("app.html" + location.search + location.hash);
+if (GO_APP) location.replace("app.html?v=" + Date.now() + (location.search ? "&" + location.search.slice(1) : "") + location.hash);
 if (tg && !GO_APP) { tg.ready(); tg.expand(); }
 const codes = [];                       // [{code, kind}]
 // Посредник (Cloudflare Worker): сканер открыт в группе по прямой ссылке → коды идут сюда, бот забирает.
